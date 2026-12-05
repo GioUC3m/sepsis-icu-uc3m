@@ -1,0 +1,77 @@
+﻿\documentclass[final]{beamer}
+\usepackage[size=a0,orientation=landscape,scale=1.0]{beamerposter}
+\usetheme{gemini}
+\usecolortheme{gemini}
+\usepackage{booktabs}
+\newlength{\sepwidth}
+\newlength{\colwidth}
+\setlength{\sepwidth}{0.025\paperwidth}
+\setlength{\colwidth}{0.3\paperwidth}
+\newcommand{\separatorcolumn}{\begin{column}{\sepwidth}\end{column}}
+
+\title{Early Sepsis Prediction from Irregular and Incomplete ICU Time Series}
+\author{Giovanny Valladares \and Team Members}
+\institute{Universidad Carlos III de Madrid (UC3M) --- Healthcare Machine Learning (Project 3)}
+\begin{document}
+\begin{frame}[t]
+\begin{columns}[t]
+\separatorcolumn
+
+\begin{column}{\colwidth}
+  \begin{block}{1. Clinical Motivation \& Dataset (PhysioNet 2019)}
+    \begin{itemize}
+      \item \textbf{Cohort:} 40,336 ICU patients across two hospitals (Hospital A: 20,336, 8.80\% sepsis; Hospital B: 20,000, 5.71\% sepsis; median stay 38--39\,h).
+      \item \textbf{Severe Sparsity:} Vitals (\texttt{HR}, \texttt{MAP}, \texttt{O2Sat}) are sampled $\sim$85--90\% of hours, whereas key labs (\texttt{Lactate}, \texttt{TroponinI}) are missing in \textbf{97.3\%--99.0\%} of hours.
+      \item \textbf{Research Questions:} \textbf{RQ1} (Informative missingness \& decay in GRU-D vs. LightGBM) and \textbf{RQ2} (Cross-hospital generalization $A \leftrightarrow B$).
+    \end{itemize}
+  \end{block}
+  \begin{block}{2. Leak-Free Protocol \& Models}
+    \begin{itemize}
+      \item \textbf{Patient-Level Split:} Stratified 70\% train / 15\% val / 15\% locked test (\texttt{splits/patient\_splits.csv}), plus a 25\% \texttt{dev\_subset}.
+      \item \textbf{Baseline (LightGBM):} Causal forward-fill (\texttt{ffill}) vs. values + observation masks ($m_t$) + time since last measurement ($\Delta t$).
+      \item \textbf{Deep Learning 1 (GRU-D):} Trainable exponential decay on inputs ($\gamma_x$) and hidden states ($\gamma_h$) with Z-score normalization fit strictly on \texttt{train}.
+      \item \textbf{Deep Learning 2:} \texttt{[TODO: Add SeFT / mTAN architecture summary]}.
+    \end{itemize}
+  \end{block}
+\end{column}
+\separatorcolumn
+\begin{column}{\colwidth}
+  \begin{block}{3. Validation Results (\texttt{dev\_subset}, 3 Seeds)}
+    \centering
+    \begin{tabular}{lcccc}
+      \toprule
+      \textbf{Model} & \textbf{Utility} & \textbf{AUPRC} & \textbf{AUROC} & \textbf{ECE} \\
+      \midrule
+      LightGBM (+Masks) & \textbf{0.3744$\pm$0.0097} & 0.0821$\pm$0.0056 & \textbf{0.8122$\pm$0.0027} & 0.0137$\pm$0.0014 \\
+      GRU-D (Decay) & 0.3453$\pm$0.0099 & \textbf{0.0863$\pm$0.0071} & 0.7874$\pm$0.0065 & \textbf{0.0099$\pm$0.0041} \\
+      \texttt{[TODO: SeFT/mTAN]} & --- & --- & --- & --- \\
+      \bottomrule
+    \end{tabular}
+    \vspace{0.6em}
+    \begin{itemize}
+      \item \texttt{[TODO: Replace with final locked TEST set table + PR/Calibration figure]}.
+    \end{itemize}
+  \end{block}
+
+  \begin{block}{4. Cross-Hospital Generalization ($A \leftrightarrow B$)}
+    \texttt{[TODO: Insert Train A $\rightarrow$ Eval B and Train B $\rightarrow$ Eval A table]}.
+  \end{block}
+\end{column}
+\separatorcolumn
+\begin{column}{\colwidth}
+  \begin{block}{5. Interpretability \& Clinical Pitfalls}
+    \begin{itemize}
+      \item \textbf{Mask Permutation Ablation:} \texttt{[TODO: Quantify utility drop when shuffling observation masks (Agniel et al.)]}.
+      \item \textbf{Patient Case Studies:} \texttt{[TODO: Insert hourly risk trajectory plot for TP vs. FP/FN cases]}.
+      \item \textbf{Hour-0 Sepsis Sensitivity:} \texttt{[TODO: Report metrics excluding 426 patients septic at admission]}.
+    \end{itemize}
+  \end{block}
+
+  \begin{alertblock}{6. Key Takeaways}
+    \texttt{[TODO: Summarize 3 concise bullet conclusions once test set is unlocked]}.
+  \end{alertblock}
+\end{column}
+\separatorcolumn
+\end{columns}
+\end{frame}
+\end{document}
