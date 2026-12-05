@@ -16,7 +16,7 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 - `requirements.txt`: Python dependencies.
 
 ## How to Reproduce
-1. `git clone https://github.com/GioVR20/sepsis-icu-uc3m.git && cd sepsis-icu-uc3m`
+1. `git clone https://github.com/GioUC3m/sepsis-icu-uc3m.git && cd sepsis-icu-uc3m`
 2. `pip install -r requirements.txt`
 3. `python src/00_download_data.py`
 4. `python src/02_baseline_lgbm.py` and `python src/03_train_grud.py`
