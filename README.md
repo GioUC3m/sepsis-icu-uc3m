@@ -1,45 +1,40 @@
 ﻿# Early Sepsis Prediction from Irregular and Incomplete ICU Data (PhysioNet 2019)
 
-Proyecto 3 — Predicción temprana de sepsis en UCI a partir de series temporales irregulares e incompletas (Hospitales A y B de PhysioNet/CinC Challenge 2019).
+Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsely sampled multivariate time series (PhysioNet/CinC Challenge 2019, Hospitals A & B).
 
-## Preguntas de Investigación (Research Questions)
-1. **RQ1 (Informative Missingness & Irregularidad):** ¿Mejora la predicción temprana y la calibración al modelar el decaimiento temporal y las máscaras de observación (**GRU-D**) frente a imputación causal *forward-fill* en modelos tabulares (**LightGBM**)?
-2. **RQ2 (Generalización entre hospitales):** ¿Cuánto cae el rendimiento al entrenar exclusivamente en el Hospital A y evaluar en el Hospital B (y viceversa) debido al cambio de prevalencia (8.80% vs. 5.71%) y protocolos clínicos?
+## Research Questions
+1. **RQ1 (Informative Missingness & Irregularity):** Does modeling explicit temporal decay and observation masks (**GRU-D**) improve early detection utility and probability calibration compared to causal forward-fill imputation in tabular models (**LightGBM**)?
+2. **RQ2 (Cross-Hospital Generalization):** How much does predictive performance degrade when training on Hospital A and evaluating on Hospital B (and vice versa) due to prevalence shifts (8.80% vs. 5.71%) and clinical protocol differences?
 
-## Estructura del Repositorio
-- `splits/patient_splits.csv`: División estratificada fija por **paciente** (70% train / 15% val / 15% test) + `dev_subset` (25%).
-- `src/00_descargar_datos.py`: Descarga automática de los 40.336 pacientes (`.psv`) desde PhysioNet S3 en `data/raw/`.
-- `src/01_eda_y_splits.py`: Análisis exploratorio (EDA) y generación de splits sin *data leakage*.
-- `src/metrics.py`: Utility Score oficial de PhysioNet 2019, AUPRC, AUROC, Brier Score y ECE.
-- `src/02_baseline_lgbm.py`: Baseline LightGBM (solo valores *ffill* vs. valores + máscaras + `delta_t`).
-- `src/03_train_grud.py`: Implementación de GRU-D (Che et al., 2018) + comparativa multi-semilla (`seeds = [42, 100, 2026]`).
-- `requirements.txt`: Dependencias del proyecto.
+## Repository Structure
+- `splits/patient_splits.csv`: Fixed patient-level stratified split (70% train / 15% val / 15% test) + `dev_subset` (25%).
+- `src/00_download_data.py`: Automated download of all 40,336 patient `.psv` files from PhysioNet S3.
+- `src/01_eda_and_splits.py`: Exploratory Data Analysis and leak-free split generation.
+- `src/metrics.py`: Official PhysioNet 2019 Utility Score, AUPRC, AUROC, Brier Score, and ECE.
+- `src/02_baseline_lgbm.py`: LightGBM baseline (forward-fill values only vs. values + masks + `delta_t`).
+- `src/03_train_grud.py`: PyTorch GRU-D (Che et al., 2018) with multi-seed evaluation (`[42, 100, 2026]`).
+- `requirements.txt`: Python dependencies.
 
-## Cómo reproducir el pipeline desde cero
-1. Clonar el repositorio e instalar librerías:
-   - `git clone https://github.com/GioVR20/sepsis-icu-uc3m.git`
-   - `cd sepsis-icu-uc3m`
-   - `pip install -r requirements.txt`
-2. Descargar los datos oficiales (40.336 pacientes):
-   - `python src/00_descargar_datos.py`
-3. Ejecutar Baseline (LightGBM) y GRU-D en validación:
-   - `python src/02_baseline_lgbm.py`
-   - `python src/03_train_grud.py`
+## How to Reproduce
+1. `git clone https://github.com/GioVR20/sepsis-icu-uc3m.git && cd sepsis-icu-uc3m`
+2. `pip install -r requirements.txt`
+3. `python src/00_download_data.py`
+4. `python src/02_baseline_lgbm.py` and `python src/03_train_grud.py`
 
-## Reglas del Equipo (Anti-Leakage)
-- **Usar siempre `splits/patient_splits.csv`**: nunca recalcular splits ni dividir por horas sueltas.
-- **`test` está bloqueado**: toda la exploración y ajuste se hace en `split == "val"`. El conjunto `split == "test"` solo se abre una única vez al final para la tabla definitiva del póster.
-- **Reportar siempre incertidumbre**: entrenar con las 3 semillas (`[42, 100, 2026]`) y reportar `media ± std`.
+## Anti-Leakage Rules
+- Always use `splits/patient_splits.csv` (never split by rows).
+- Keep `split == "test"` locked until final poster evaluation; tune only on `val`.
+- Always report `mean ± std` across seeds `[42, 100, 2026]`.
 
-## Resultados Actuales en Validación (`dev_subset`, 3 semillas)
+## Validation Results (`dev_subset`, 3 seeds)
 
-| Modelo | Utility Score | AUPRC | AUROC | Brier Score | ECE |
+| Model | Utility Score | AUPRC | AUROC | Brier | ECE |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **LightGBM (Tabular + Máscaras)** | **0.3744 ± 0.0097** | 0.0821 ± 0.0056 | **0.8122 ± 0.0027** | 0.0210 ± 0.0008 | 0.0137 ± 0.0014 |
-| **GRU-D (Decaimiento entrenable)** | 0.3453 ± 0.0099 | **0.0863 ± 0.0071** | 0.7874 ± 0.0065 | **0.0187 ± 0.0014** | **0.0099 ± 0.0041** |
+| **LightGBM (Tabular + Masks)** | **0.3744 ± 0.0097** | 0.0821 ± 0.0056 | **0.8122 ± 0.0027** | 0.0210 ± 0.0008 | 0.0137 ± 0.0014 |
+| **GRU-D (Trainable Decay)** | 0.3453 ± 0.0099 | **0.0863 ± 0.0071** | 0.7874 ± 0.0065 | **0.0187 ± 0.0014** | **0.0099 ± 0.0041** |
 
-## Tareas Pendientes para el Equipo
-- [ ] **Modelo 2 de los papers:** Implementar **SeFT** o **mTAN** reutilizando `src/03_train_grud.py` y `src/metrics.py`.
-- [ ] **RQ2 (Cross-Hospital):** Entrenar en Hospital A y evaluar en Hospital B (y viceversa).
-- [ ] **Interpretabilidad (2 análisis):** Permutación de máscaras (fisiología vs. comportamiento médico) y estudio de casos hora a hora + pacientes sépticos en hora 0.
-- [ ] **Evaluación final en `test` + Póster A0** en Overleaf (*Gemini beamerposter*).
+## Remaining Tasks for the Team
+- [ ] **Second Paper Model:** Implement **SeFT** or **mTAN** reusing `src/03_train_grud.py` and `src/metrics.py`.
+- [ ] **RQ2 (Cross-Hospital):** Train on Hospital A and evaluate on Hospital B (and vice versa).
+- [ ] **Interpretability (2 analyses):** Mask permutation/ablation (Agniel et al.) and hourly trajectory case studies + sensitivity check excluding septic-at-admission patients (hour 0).
+- [ ] **Final `test` Evaluation + A0 Poster** in Overleaf (*Gemini beamerposter*).
