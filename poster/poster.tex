@@ -10,7 +10,7 @@
 \newcommand{\separatorcolumn}{\begin{column}{\sepwidth}\end{column}}
 
 \title{Early Sepsis Prediction from Irregular and Incomplete ICU Time Series}
-\author{Maciej \and Joaquin \and Giovanny Valladares  }
+\author{Maciej Kuźmicki \and Joaquin \and Giovanny Valladares  }
 \institute{Universidad Carlos III de Madrid (UC3M) --- Healthcare Machine Learning (Project 3)}
 \begin{document}
 \begin{frame}[t]
@@ -30,7 +30,7 @@
       \item \textbf{Patient-Level Split:} Stratified 70\% train / 15\% val / 15\% locked test (\texttt{splits/patient\_splits.csv}), plus a 25\% \texttt{dev\_subset}.
       \item \textbf{Baseline (LightGBM):} Causal forward-fill (\texttt{ffill}) vs. values + observation masks ($m_t$) + time since last measurement ($\Delta t$).
       \item \textbf{Deep Learning 1 (GRU-D):} Trainable exponential decay on inputs ($\gamma_x$) and hidden states ($\gamma_h$) with Z-score normalization fit strictly on \texttt{train}.
-      \item \textbf{Deep Learning 2:} \texttt{[TODO: Add SeFT / mTAN architecture summary]}.
+      \item \textbf{Deep Learning 2 (SeFT):} Observation-wise embeddings of time, value, and modality with causal multi-head attention and cumulative weighted-mean aggregation, using Z-score normalization fitted strictly on \texttt{train}.
     \end{itemize}
   \end{block}
 \end{column}
@@ -43,8 +43,8 @@
       \textbf{Model} & \textbf{Utility} & \textbf{AUPRC} & \textbf{AUROC} & \textbf{ECE} \\
       \midrule
       LightGBM (+Masks) & \textbf{0.3744$\pm$0.0097} & 0.0821$\pm$0.0056 & \textbf{0.8122$\pm$0.0027} & 0.0137$\pm$0.0014 \\
-      GRU-D (Decay) & 0.3453$\pm$0.0099 & \textbf{0.0863$\pm$0.0071} & 0.7874$\pm$0.0065 & \textbf{0.0099$\pm$0.0041} \\
-      \texttt{[TODO: SeFT/mTAN]} & --- & --- & --- & --- \\
+      GRU-D (Decay) & 0.3453$\pm$0.0099 & \textbf{0.0863$\pm$0.0071} & 0.7874$\pm$0.0065 & 0.0099$\pm$0.0041 \\
+      SeFT & 0.2639$\pm$0.0108 & 0.0819$\pm$0.0054 & 0.7410$\pm$0.0023 & \textbf{0.0081$\pm$0.0024} \\
       \bottomrule
     \end{tabular}
     \vspace{0.6em}
