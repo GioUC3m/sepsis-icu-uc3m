@@ -27,16 +27,18 @@
   \end{block}
   \begin{block}{2. Leak-Free Protocol \& Models}
     \begin{itemize}
-      \item \textbf{Patient-Level Split:} Stratified 70\% train / 15\% val / 15\% locked test (\texttt{splits/patient\_splits.csv}), plus a 25\% \texttt{dev\_subset}.
+      \item \textbf{Patient-Level Split:} Stratified 70\% train / 15\% val / 15\% locked test 
+      (\texttt{splits/patient\_splits.csv}), plus a 25\% \texttt{dev\_subset}.
+      \item \textbf{Cross-Hospital Split:}
+      Experiment A$\rightarrow$B: 80\% of A train / 20\% of A val / 100\% of B test
+
+Experiment B$\rightarrow$A: 80\% of B train / 20\% of B val / 100\% of A test.
       \item \textbf{Baseline (LightGBM):} Causal forward-fill (\texttt{ffill}) vs. values + observation masks ($m_t$) + time since last measurement ($\Delta t$).
       \item \textbf{Deep Learning 1 (GRU-D):} Trainable exponential decay on inputs ($\gamma_x$) and hidden states ($\gamma_h$) with Z-score normalization fit strictly on \texttt{train}.
       \item \textbf{Deep Learning 2 (SeFT):} Observation-wise embeddings of time, value, and modality with causal multi-head attention and cumulative weighted-mean aggregation, using Z-score normalization fitted strictly on \texttt{train}.
     \end{itemize}
   \end{block}
-\end{column}
-\separatorcolumn
-\begin{column}{\colwidth}
-  \begin{block}{3. Validation Results (\texttt{dev\_subset}, 3 Seeds)}
+    \begin{block}{3. Validation Results (\texttt{dev\_subset}, 3 Seeds)}
     \centering
     \begin{tabular}{lcccc}
       \toprule
@@ -50,16 +52,85 @@
     \vspace{0.6em}
     \begin{itemize}
       \item \texttt{[TODO: Replace with final locked TEST set table + PR/Calibration figure]}.
+      Output for seft method train on the full dataset:
+| **SeFT** | 0.3440 ± 0.0055 | 0.0814 ± 0.0005 | 0.7976 ± 0.0028 | 0.0170 ± 0.0
     \end{itemize}
   \end{block}
 
-  \begin{block}{4. Cross-Hospital Generalization ($A \leftrightarrow B$)}
-    \texttt{[TODO: Insert Train A $\rightarrow$ Eval B and Train B $\rightarrow$ Eval A table]}.
-  \end{block}
 \end{column}
 \separatorcolumn
 \begin{column}{\colwidth}
-  \begin{block}{5. Interpretability \& Clinical Pitfalls}
+  \begin{block}{4. Cross-Hospital Generalization ($A \leftrightarrow B$)}
+  \centering
+    \begin{tabular}{llccccc}
+      \toprule
+      \textbf{Dir.} & \textbf{Model} & \textbf{Test Utility} & \textbf{Gap ($\Delta$)} & \textbf{AUPRC} & \textbf{AUROC} \\
+      \midrule
+      A$\rightarrow$B & GRU-D & \textbf{0.2634$\pm$0.0036} & \textbf{0.1372$\pm$0.0031} & \textbf{0.0632$\pm$0.0010} & \textbf{0.7868$\pm$0.0016} \\
+      A$\rightarrow$B & LightGBM & 0.2578$\pm$0.0005 & 0.1752$\pm$0.0006 & 0.0569$\pm$0.0008 & 0.7600$\pm$0.0013 \\
+      A$\rightarrow$B & SeFT & 0.2317$\pm$0.0083 & 0.1479$\pm$0.0155 & 0.0528$\pm$0.0010 & 0.7402$\pm$0.0123 \\
+      \midrule
+      B$\rightarrow$A & GRU-D & 0.2843$\pm$0.0134 & 0.0335$\pm$0.0362 & 0.0810$\pm$0.0044 & 0.7497$\pm$0.0023 \\
+      B$\rightarrow$A & LightGBM & 0.2859$\pm$0.0067 & 0.1125$\pm$0.0162 & 0.0747$\pm$0.0024 & \textbf{0.7569$\pm$0.0019} \\
+      B$\rightarrow$A & SeFT & \textbf{0.3290$\pm$0.0123} & \textbf{-0.0297$\pm$0.0134} & \textbf{0.0826$\pm$0.0015} & 0.7555$\pm$0.0136 \\
+      \bottomrule
+    \end{tabular}
+  \end{block}
+  \begin{itemize}
+      \item \textbf{Direction-dependent robustness:} No single model dominates both transfer directions; GRU-D degrades least in $\text{A}\to\text{B}$ ($\Delta = 0.1372$), whereas SeFT shows the highest resilience in $\text{B}\to\text{A}$ with no performance drop ($\Delta = -0.0297$).
+\item \textbf{Lowest average degradation:} Across both directions combined, SeFT achieves the smallest mean performance gap ($\Delta_{\text{avg}} \approx 0.0591$), outperforming GRU-D ($0.0854$) and LightGBM ($0.1439$).
+\item \textbf{Vulnerability of tree-based models:} LightGBM suffers the largest utility degradation in both $\text{A}\to\text{B}$ ($\Delta = 0.1752$) and $\text{B}\to\text{A}$ ($\Delta = 0.1125$), indicating weaker cross-domain generalization than neural architectures.
+    \end{itemize}
+    \begin{block}{5. Hospital variable shift}
+    \centering
+    \begin{table}[h]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Feature} & \textbf{Mean A} & \textbf{Mean B} & \textbf{SMD} & \textbf{$\Delta$ Avail. (pp)} \\
+\midrule
+MAP & 77.9 & 86.2 & $+0.68$ & $-5.7$ \\
+Bilirubin (dir.) & 2.63 & 0.71 & $-0.66$ & $+0.1$ \\
+DBP & 59.5 & 66.0 & $+0.60$ & $+34.9$ \\
+Base Excess & $-0.35$ & $-2.54$ & $-0.57$ & $-10.1$ \\
+$\text{SaO}_2$ & 93.0 & 96.8 & $+0.50$ & $-3.3$ \\
+\bottomrule
+\end{tabular}
+
+\textbf{Top 5 features with the largest distribution shift ($|\text{SMD}|$) between Hospitals A and B.}
+\end{table}
+\begin{itemize}
+\item \textbf{Dominant covariate shifts:} The top 5 shifted features belong to hemodynamic and blood-gas panels, led by MAP ($\text{SMD} = +0.68$), direct bilirubin ($-0.66$), DBP ($+0.60$), base excess ($-0.57$), and $\text{SaO}_2$ ($+0.50$).
+\item \textbf{Pronounced missingness shift:} Measurement protocols differ sharply across sites—DBP is much denser in Hospital B ($+34.9\,\text{pp}$), $\text{EtCO}_2$ appears exclusively in B ($5.8\%$ vs.\ $0\%$), whereas Resp ($-12.1\,\text{pp}$), $\text{FiO}_2$ ($-11.0\,\text{pp}$), and base excess ($-10.1\,\text{pp}$) drop sharply in B.
+\item \textbf{Stable demographics:} Patient age, gender, ICU length of stay, and baseline vitals (HR, $\text{O}_2\text{Sat}$, Resp) remain consistent across hospitals ($|\text{SMD}| < 0.12$).
+\end{itemize}
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\toprule
+\textbf{Feature} & \textbf{Avail. A (\%)} & \textbf{Avail. B (\%)} & \textbf{$\Delta$ Avail. (pp)} \\
+\midrule
+DBP & 49.5 & 84.4 & $+34.9$ \\
+Resp & 89.6 & 77.5 & $-12.1$ \\
+$\text{FiO}_2$ & 13.1 & 2.1 & $-11.0$ \\
+Base Excess & 10.3 & 0.2 & $-10.1$ \\
+pH & 11.4 & 2.1 & $-9.3$ \\
+\bottomrule
+\end{tabular}
+
+\textbf{Top 5 features with the largest sampling density shift ($|\Delta\text{ Avail.}|$) between Hospitals A and B.}
+\end{table}
+\begin{itemize}
+    \item \textbf{Asymmetric monitoring protocols (Table 2):} Hospital B logs diastolic blood pressure (DBP) far more densely ($+34.9\,\text{pp}$), whereas Hospital A records respiratory rate ($-12.1\,\text{pp}$) and blood-gas/ventilatory parameters ($\text{FiO}_2$, base excess, pH) significantly more frequently.
+\item \textbf{Lab-panel density vs.\ cohort coverage:} Even for routine labs ordered across $>90\%$ of patients in both sites (e.g., Hct, potassium, creatinine), hourly sampling density is consistently higher in Hospital A (e.g., Hct $12.1\%$ vs.\ $5.8\%$).
+\item \textbf{Why time-aware models win:} Because clinical ordering frequency carries strong prognostic signal (informative missingness), LightGBM suffers heavy degradation when sampling rates shift, whereas GRU-D and SeFT explicitly encode irregular intervals ($\Delta t$) and preserve cross-site performance.
+\end{itemize}
+
+\end{block}
+\end{column}
+\separatorcolumn
+\begin{column}{\colwidth}
+  \begin{block}{6. Interpretability \& Clinical Pitfalls}
     \begin{itemize}
       \item \textbf{Mask Permutation Ablation:} \texttt{[TODO: Quantify utility drop when shuffling observation masks (Agniel et al.)]}.
       \item \textbf{Patient Case Studies:} \texttt{[TODO: Insert hourly risk trajectory plot for TP vs. FP/FN cases]}.
@@ -67,8 +138,11 @@
     \end{itemize}
   \end{block}
 
-  \begin{alertblock}{6. Key Takeaways}
-    \texttt{[TODO: Summarize 3 concise bullet conclusions once test set is unlocked]}.
+  \begin{alertblock}{7. Key Takeaways}
+    \begin{itemize}
+    \item \textbf{Neural time-series models outperform trees across hospitals:} While no single model dominates both transfer directions, time-aware neural architectures (SeFT and GRU-D) consistently generalize better across sites than LightGBM.
+        \item \textbf{Protocol shifts drive cross-site degradation:} Cross-hospital performance drops due to differing clinical values and monitoring frequencies rather than patient demographics, requiring models that handle irregular sampling.
+    \end{itemize}
   \end{alertblock}
 \end{column}
 \separatorcolumn

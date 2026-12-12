@@ -24,14 +24,13 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 1. `git clone https://github.com/GioUC3m/sepsis-icu-uc3m.git && cd sepsis-icu-uc3m`
 2. `pip install -r requirements.txt`
 3. `python src/00_download_data.py`
-4. `python src/03_train_grud.py` to run the original GRU-D and LightGBM validation experiment.
-5. `python src/05_create_cross_hospital_splits.py` to generate the optional cross-hospital split manifest.
-6. `python src/03_train_grud.py --cross-hospital` to run A → B followed by B → A and report the source-validation minus target-test Utility gap.
-7. `python src/02_baseline_lgbm.py` for the LightGBM-only experiment.
-8. `python src/04_train_seft.py` to run the original SeFT experiment, or `python src/04_train_seft.py --cross-hospital` for SeFT cross-hospital evaluation.
-9. `python src/06_analyze_cross_hospital.py` to report feature shifts and compare all three cross-hospital methods.
-
-The GRU-D cross-hospital run writes `results/cross_hospital_summary.csv` and per-seed metrics to `results/cross_hospital_runs.json`. SeFT writes separate files, `results/cross_hospital_seft_summary.csv` and `results/cross_hospital_seft_runs.json`, so it does not overwrite the GRU-D or original SeFT results. The analysis script writes the combined model ranking to `results/cross_hospital_model_comparison.csv` and feature shifts to `results/cross_hospital_feature_shift.csv`. Feature values are summarized by each patient's median, then compared using absolute standardized mean differences; measurement availability is reported separately so longer stays do not receive more weight.
+4. `python src/02_baseline_lgbm.py` for the LightGBM-only experiment.
+5. `python src/03_train_grud.py` to run the original GRU-D and LightGBM validation experiment.
+6. `python src/04_train_seft.py` to run the original SeFT experiment
+7. `python src/05_create_cross_hospital_splits.py` to generate the optional cross-hospital split manifest.
+8. `python src/03_train_grud.py --cross-hospital` for GRU-D cross-hospital evaluation
+9. `python src/04_train_seft.py --cross-hospital` for SeFT cross-hospital evaluation.
+10. `python src/06_analyze_cross_hospital.py` to report feature shifts and compare all three cross-hospital methods.
 
 ## Anti-Leakage Rules
 - Always use a patient-level split manifest (never split by rows); use `patient_splits.csv` for the original experiment and `cross_hospital_splits.csv` for the flagged cross-hospital run.
@@ -48,6 +47,6 @@ The GRU-D cross-hospital run writes `results/cross_hospital_summary.csv` and per
 
 ## Remaining Tasks for the Team
 - [X] **Second Paper Model:** Implement **SeFT** or **mTAN** reusing `src/03_train_grud.py` and `src/metrics.py`.
-- [ ] **RQ2 (Cross-Hospital):** Train on Hospital A and evaluate on Hospital B (and vice versa).
+- [X] **RQ2 (Cross-Hospital):** Train on Hospital A and evaluate on Hospital B (and vice versa).
 - [ ] **Interpretability (2 analyses):** Mask permutation/ablation (Agniel et al.) and hourly trajectory case studies + sensitivity check excluding septic-at-admission patients (hour 0).
 - [ ] **Final `test` Evaluation + A0 Poster** in Overleaf (*Gemini beamerposter*).
