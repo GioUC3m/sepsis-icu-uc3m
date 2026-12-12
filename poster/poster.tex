@@ -121,7 +121,7 @@ pH & 11.4 & 2.1 & $-9.3$ \\
 \textbf{Top 5 features with the largest sampling density shift ($|\Delta\text{ Avail.}|$) between Hospitals A and B.}
 \end{table}
 \begin{itemize}
-    \item \textbf{Asymmetric monitoring protocols (Table 2):} Hospital B logs diastolic blood pressure (DBP) far more densely ($+34.9\,\text{pp}$), whereas Hospital A records respiratory rate ($-12.1\,\text{pp}$) and blood-gas/ventilatory parameters ($\text{FiO}_2$, base excess, pH) significantly more frequently.
+    \item \textbf{Asymmetric monitoring protocols:} Hospital B logs diastolic blood pressure (DBP) far more densely ($+34.9\,\text{pp}$), whereas Hospital A records respiratory rate ($-12.1\,\text{pp}$) and blood-gas/ventilatory parameters ($\text{FiO}_2$, base excess, pH) significantly more frequently.
 \item \textbf{Lab-panel density vs.\ cohort coverage:} Even for routine labs ordered across $>90\%$ of patients in both sites (e.g., Hct, potassium, creatinine), hourly sampling density is consistently higher in Hospital A (e.g., Hct $12.1\%$ vs.\ $5.8\%$).
 \item \textbf{Why time-aware models win:} Because clinical ordering frequency carries strong prognostic signal (informative missingness), LightGBM suffers heavy degradation when sampling rates shift, whereas GRU-D and SeFT explicitly encode irregular intervals ($\Delta t$) and preserve cross-site performance.
 \end{itemize}
