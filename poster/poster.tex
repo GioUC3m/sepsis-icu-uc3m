@@ -130,18 +130,43 @@ pH & 11.4 & 2.1 & $-9.3$ \\
 \end{column}
 \separatorcolumn
 \begin{column}{\colwidth}
-  \begin{block}{6. Interpretability \& Clinical Pitfalls}
+  \begin{block}{6. Interpretability: Physiology or Clinician Behaviour?}
+    \textbf{(a) Retraining ablation} (\texttt{dev\_subset} val, 3 seeds): remove measurement-process information (masks, $\Delta t$).
+    \begin{center}
+    \begin{tabular}{llcc}
+      \toprule
+      \textbf{Model} & \textbf{Input} & \textbf{Utility} & \textbf{AUROC} \\
+      \midrule
+      LightGBM & values + masks + $\Delta t$ & 0.374$\pm$0.010 & 0.812$\pm$0.003 \\
+      LightGBM & values only (no missingness info) & 0.340$\pm$0.028 & 0.803$\pm$0.005 \\
+      LightGBM & \textbf{masks + $\Delta t$ only (no values)} & 0.295$\pm$0.002 & 0.775$\pm$0.003 \\
+      \midrule
+      GRU-D & full & 0.345$\pm$0.011 & 0.786$\pm$0.007 \\
+      GRU-D & no mask input & 0.310$\pm$0.016 & 0.771$\pm$0.014 \\
+      GRU & no mask, no decay & 0.230$\pm$0.071 & 0.727$\pm$0.044 \\
+      \bottomrule
+    \end{tabular}
+    \end{center}
     \begin{itemize}
-      \item \textbf{Mask Permutation Ablation:} \texttt{[TODO: Quantify utility drop when shuffling observation masks (Agniel et al.)]}.
-      \item \textbf{Patient Case Studies:} \texttt{[TODO: Insert hourly risk trajectory plot for TP vs. FP/FN cases]}.
-      \item \textbf{Hour-0 Sepsis Sensitivity:} \texttt{[TODO: Report metrics excluding 426 patients septic at admission]}.
+      \item \textbf{When a variable is measured is itself predictive:} without any clinical value, LightGBM reaches AUROC 0.775 (Agniel et al.). GRU-D relies \emph{more} on the measurement process than LightGBM (utility $-0.115$ vs.\ $-0.034$ when it is removed).
+      \item \textbf{(b) TreeSHAP} (stable across seeds, Spearman $\rho = 0.98$): values 56\%, $\Delta t$ 25\%, demographics/admin 18\%, masks 1\% of total $|$SHAP$|$. Top features: $\Delta t$ of FiO$_2$, ICU length of stay, hospital admission time.
+      \item \textbf{Site shortcut:} $\Delta t$ of FiO$_2$ raises the risk in Hospital A (mean SHAP $+0.07$) but lowers it in B ($-0.16$), where FiO$_2$ is rarely charted (13.1\% vs.\ 2.1\% of hours, Sec.~5); EtCO$_2$, recorded only in B, acts the same way.
+      \item \textbf{Two methods, partial agreement:} SHAP and test-time permutation share 5 of their top-10 variables (Spearman 0.31--0.33). Value-driven: HR, Temp, SBP, K$^+$; measurement-driven: direct bilirubin, AST, base excess.
+      \item \textbf{Temporal attribution:} the mean risk of septic patients is already $\approx$0.12 (vs.\ 0.01 for non-septic) 24\,h before onset and barely rises: the model flags \emph{sicker patients} rather than an acute trajectory.
+      \item \textbf{Hour-0 sensitivity:} 15/110 septic val patients are positive at admission (32 with onset $\leq$12\,h). Excluding them: LightGBM 0.374$\rightarrow$0.353, GRU-D 0.345$\rightarrow$0.359; retraining LightGBM without them: 0.377 (within noise).
+      \item \textbf{Alarm policy} (LightGBM): 80\% of septic patients alarmed in $[-12, +3]$\,h, but 36\% of non-septic patients get $\geq$1 alarm (6.75 patients alarmed per detected case); the selected threshold (0.02) sits at the lower edge of the search grid.
     \end{itemize}
+    \centering
+    \includegraphics[width=\linewidth]{figures/fig_case_studies.png}
+
+    \textbf{Case studies} (median patient of each group, pre-declared rule): true positive driven by length of stay, missed short-stay case from B, early false alarms from FiO$_2$ timing.
   \end{block}
 
   \begin{alertblock}{7. Key Takeaways}
     \begin{itemize}
     \item \textbf{Neural time-series models outperform trees across hospitals:} While no single model dominates both transfer directions, time-aware neural architectures (SeFT and GRU-D) consistently generalize better across sites than LightGBM.
         \item \textbf{Protocol shifts drive cross-site degradation:} Cross-hospital performance drops due to differing clinical values and monitoring frequencies rather than patient demographics, requiring models that handle irregular sampling.
+        \item \textbf{Part of the signal is care process, not physiology:} measurement timing alone is highly predictive and the top feature (FiO$_2$ charting) encodes site-specific protocols, so external validation is required before clinical use.
     \end{itemize}
   \end{alertblock}
 \end{column}

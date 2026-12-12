@@ -18,6 +18,8 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 - `src/02_baseline_lgbm.py`: LightGBM baseline (forward-fill values only vs. values + masks + `delta_t`).
 - `src/03_train_grud.py`: GRU-D and LightGBM evaluation on the original split by default; pass `--cross-hospital` to run both hospital-transfer directions.
 - `src/04_train_seft.py`: Causal SeFT with the original split by default; pass `--cross-hospital` to run both hospital-transfer directions.
+- `src/07_interp_physiology_vs_process.py`: Interpretability I — retraining ablations without measurement-process information (LightGBM and GRU-D variants), TreeSHAP (global, per feature family, temporal around onset, seed stability) and test-time permutation of values vs. masks/`delta_t`, with SHAP–permutation agreement. Saves validation predictions for script 08.
+- `src/08_case_studies_hour0.py`: Interpretability II — sensitivity check excluding patients septic at admission (hour 0), alarm-level summary, and case studies (true positive, missed case, false positive) selected by a pre-declared median rule.
 - `requirements.txt`: Python dependencies.
 
 ## How to Reproduce
@@ -31,6 +33,8 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 8. `python src/03_train_grud.py --cross-hospital` for GRU-D cross-hospital evaluation
 9. `python src/04_train_seft.py --cross-hospital` for SeFT cross-hospital evaluation.
 10. `python src/06_analyze_cross_hospital.py` to report feature shifts and compare all three cross-hospital methods.
+11. `python src/07_interp_physiology_vs_process.py` for the ablation, SHAP and permutation analyses (~40 min on CPU; add `--skip-grud` for a ~5 min LightGBM-only run). Outputs in `results/interpretability/`.
+12. `python src/08_case_studies_hour0.py` for the hour-0 sensitivity check, alarm summary and case-study figure (requires step 11).
 
 ## Anti-Leakage Rules
 - Always use a patient-level split manifest (never split by rows); use `patient_splits.csv` for the original experiment and `cross_hospital_splits.csv` for the flagged cross-hospital run.
@@ -45,8 +49,35 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 | **GRU-D (Trainable Decay)** | 0.3453 ± 0.0099 | **0.0863 ± 0.0071** | 0.7874 ± 0.0065 | **0.0187 ± 0.0014** | 0.0099 ± 0.0041 |
 | **SeFT** | 0.2639 ± 0.0108 | 0.0819 ± 0.0054 | 0.7410 ± 0.0023 | 0.0171 ± 0.0001 | **0.0081 ± 0.0024** |
 
+## Interpretability Results (`dev_subset` val, 3 seeds)
+
+Question: is the model detecting physiology or clinician behaviour (*"a lactate was ordered"*)?
+
+**Retraining ablation** (measurement process = masks + `delta_t`):
+
+| Model | Input | Utility Score | AUROC | AUPRC |
+| :--- | :--- | :---: | :---: | :---: |
+| LightGBM | values + masks + `delta_t` (reference) | 0.3744 ± 0.0097 | 0.8122 ± 0.0027 | 0.0821 ± 0.0056 |
+| LightGBM | values only (ffill, NaN kept) | 0.3683 ± 0.0019 | 0.8143 ± 0.0035 | 0.0808 ± 0.0052 |
+| LightGBM | values only (ffill + train median, no missingness info) | 0.3404 ± 0.0284 | 0.8027 ± 0.0053 | 0.0850 ± 0.0053 |
+| LightGBM | masks + `delta_t` + demographics only (no values) | 0.2948 ± 0.0016 | 0.7754 ± 0.0030 | 0.0747 ± 0.0035 |
+| GRU-D | full | 0.3445 ± 0.0109 | 0.7856 ± 0.0073 | 0.0846 ± 0.0053 |
+| GRU-D | no mask input | 0.3100 ± 0.0159 | 0.7711 ± 0.0139 | 0.0766 ± 0.0044 |
+| GRU | no mask input, no decay (plain ffill) | 0.2295 ± 0.0708 | 0.7272 ± 0.0436 | 0.0708 ± 0.0014 |
+
+Key findings:
+- **Measurement timing alone is predictive** (AUROC 0.775 without any clinical value). GRU-D depends more on it than LightGBM (utility −0.115 vs. −0.034 when removed).
+- **TreeSHAP** (ranking stable across seeds, Spearman 0.98): values 56%, `delta_t` 25%, demographics/admin 18%, masks 1% of total |SHAP|. Top features: `dt_FiO2`, `ICULOS`, `HospAdmTime`.
+- **Site shortcut:** `dt_FiO2` raises the risk in Hospital A (mean SHAP +0.07) and lowers it in B (−0.16), where FiO2 is rarely charted; EtCO2 (recorded only in B) behaves similarly. This links the interpretability results to the cross-hospital degradation.
+- **SHAP vs. permutation agree only partially** (Spearman 0.31–0.33, 5/10 shared top variables): HR, Temp, SBP and Potassium matter through their values; direct bilirubin, AST and base excess through their measurement pattern.
+- **Temporal attribution:** septic patients already have elevated risk (≈0.12 vs. 0.01) 24 h before onset with little further increase, i.e. the model mostly flags sicker patients rather than an acute trajectory.
+- **Hour-0 sensitivity:** 15/110 septic val patients are positive at admission (32 with onset within 12 h). Excluding them changes utility from 0.3744 to 0.3527 (LightGBM) and from 0.3445 to 0.3590 (GRU-D); retraining LightGBM without them gives 0.3766 — within noise.
+- **Alarm summary (LightGBM, seed-averaged):** 80% of septic patients alarmed in the [−12 h, +3 h] window, 36% of non-septic patients receive ≥ 1 alarm, 6.75 patients alarmed per detected case. The selected threshold (0.02) lies at the lower edge of the search grid in `metrics.find_best_threshold`.
+
+Caveats: thresholds are tuned on `val` (optimistic, as in the table above); 110 septic patients in val, so differences of ~0.02 utility are within noise.
+
 ## Remaining Tasks for the Team
 - [X] **Second Paper Model:** Implement **SeFT** or **mTAN** reusing `src/03_train_grud.py` and `src/metrics.py`.
 - [X] **RQ2 (Cross-Hospital):** Train on Hospital A and evaluate on Hospital B (and vice versa).
-- [ ] **Interpretability (2 analyses):** Mask permutation/ablation (Agniel et al.) and hourly trajectory case studies + sensitivity check excluding septic-at-admission patients (hour 0).
+- [X] **Interpretability (2 analyses):** Mask permutation/ablation (Agniel et al.) and hourly trajectory case studies + sensitivity check excluding septic-at-admission patients (hour 0).
 - [ ] **Final `test` Evaluation + A0 Poster** in Overleaf (*Gemini beamerposter*).
