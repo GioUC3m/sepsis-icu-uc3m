@@ -12,6 +12,7 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 - `src/00_download_data.py`: Automated download of all 40,336 patient `.psv` files from PhysioNet S3.
 - `src/01_eda_and_splits.py`: Exploratory Data Analysis and leak-free split generation.
 - `src/05_create_cross_hospital_splits.py`: Reproducibly generates both cross-hospital experiment directions without changing `patient_splits.csv`.
+- `src/06_analyze_cross_hospital.py`: Compares patient-level feature distributions and missingness between hospitals and ranks LightGBM, GRU-D, and SeFT by cross-hospital Utility gap.
 - `src/metrics.py`: Official PhysioNet 2019 Utility Score, AUPRC, AUROC, Brier Score, and ECE.
 - `src/metrics_cross_hospital.py`: Cross-hospital evaluation, validation-selected threshold handling, Utility gap, and result-table generation.
 - `src/02_baseline_lgbm.py`: LightGBM baseline (forward-fill values only vs. values + masks + `delta_t`).
@@ -28,8 +29,9 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 6. `python src/03_train_grud.py --cross-hospital` to run A → B followed by B → A and report the source-validation minus target-test Utility gap.
 7. `python src/02_baseline_lgbm.py` for the LightGBM-only experiment.
 8. `python src/04_train_seft.py` to run the original SeFT experiment, or `python src/04_train_seft.py --cross-hospital` for SeFT cross-hospital evaluation.
+9. `python src/06_analyze_cross_hospital.py` to report feature shifts and compare all three cross-hospital methods.
 
-The GRU-D cross-hospital run writes `results/cross_hospital_summary.csv` and per-seed metrics to `results/cross_hospital_runs.json`. SeFT writes separate files, `results/cross_hospital_seft_summary.csv` and `results/cross_hospital_seft_runs.json`, so it does not overwrite the GRU-D or original SeFT results. Test thresholds are selected on the source hospital's validation split and reused unchanged on the target hospital.
+The GRU-D cross-hospital run writes `results/cross_hospital_summary.csv` and per-seed metrics to `results/cross_hospital_runs.json`. SeFT writes separate files, `results/cross_hospital_seft_summary.csv` and `results/cross_hospital_seft_runs.json`, so it does not overwrite the GRU-D or original SeFT results. The analysis script writes the combined model ranking to `results/cross_hospital_model_comparison.csv` and feature shifts to `results/cross_hospital_feature_shift.csv`. Feature values are summarized by each patient's median, then compared using absolute standardized mean differences; measurement availability is reported separately so longer stays do not receive more weight.
 
 ## Anti-Leakage Rules
 - Always use a patient-level split manifest (never split by rows); use `patient_splits.csv` for the original experiment and `cross_hospital_splits.csv` for the flagged cross-hospital run.
