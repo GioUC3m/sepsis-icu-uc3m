@@ -16,7 +16,7 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 - `src/metrics_cross_hospital.py`: Cross-hospital evaluation, validation-selected threshold handling, Utility gap, and result-table generation.
 - `src/02_baseline_lgbm.py`: LightGBM baseline (forward-fill values only vs. values + masks + `delta_t`).
 - `src/03_train_grud.py`: GRU-D and LightGBM evaluation on the original split by default; pass `--cross-hospital` to run both hospital-transfer directions.
-- `src/04_train_seft.py`: Causal SeFT attention model with multi-seed evaluation (`[42, 100, 2026]`).
+- `src/04_train_seft.py`: Causal SeFT with the original split by default; pass `--cross-hospital` to run both hospital-transfer directions.
 - `requirements.txt`: Python dependencies.
 
 ## How to Reproduce
@@ -26,9 +26,10 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 4. `python src/03_train_grud.py` to run the original GRU-D and LightGBM validation experiment.
 5. `python src/05_create_cross_hospital_splits.py` to generate the optional cross-hospital split manifest.
 6. `python src/03_train_grud.py --cross-hospital` to run A → B followed by B → A and report the source-validation minus target-test Utility gap.
-7. `python src/02_baseline_lgbm.py` and `python src/04_train_seft.py` for the other existing experiments.
+7. `python src/02_baseline_lgbm.py` for the LightGBM-only experiment.
+8. `python src/04_train_seft.py` to run the original SeFT experiment, or `python src/04_train_seft.py --cross-hospital` for SeFT cross-hospital evaluation.
 
-The optional cross-hospital run writes `results/cross_hospital_summary.csv` and per-seed metrics to `results/cross_hospital_runs.json`. The test threshold is selected on the source hospital's validation split and reused unchanged on the target hospital.
+The GRU-D cross-hospital run writes `results/cross_hospital_summary.csv` and per-seed metrics to `results/cross_hospital_runs.json`. SeFT writes separate files, `results/cross_hospital_seft_summary.csv` and `results/cross_hospital_seft_runs.json`, so it does not overwrite the GRU-D or original SeFT results. Test thresholds are selected on the source hospital's validation split and reused unchanged on the target hospital.
 
 ## Anti-Leakage Rules
 - Always use a patient-level split manifest (never split by rows); use `patient_splits.csv` for the original experiment and `cross_hospital_splits.csv` for the flagged cross-hospital run.
