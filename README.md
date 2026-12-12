@@ -13,8 +13,9 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 - `src/01_eda_and_splits.py`: Exploratory Data Analysis and leak-free split generation.
 - `src/05_create_cross_hospital_splits.py`: Reproducibly generates both cross-hospital experiment directions without changing `patient_splits.csv`.
 - `src/metrics.py`: Official PhysioNet 2019 Utility Score, AUPRC, AUROC, Brier Score, and ECE.
+- `src/metrics_cross_hospital.py`: Cross-hospital evaluation, validation-selected threshold handling, Utility gap, and result-table generation.
 - `src/02_baseline_lgbm.py`: LightGBM baseline (forward-fill values only vs. values + masks + `delta_t`).
-- `src/03_train_grud.py`: PyTorch GRU-D (Che et al., 2018) with multi-seed evaluation (`[42, 100, 2026]`).
+- `src/03_train_grud.py`: GRU-D and LightGBM evaluation on the original split by default; pass `--cross-hospital` to run both hospital-transfer directions.
 - `src/04_train_seft.py`: Causal SeFT attention model with multi-seed evaluation (`[42, 100, 2026]`).
 - `requirements.txt`: Python dependencies.
 
@@ -22,11 +23,15 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 1. `git clone https://github.com/GioUC3m/sepsis-icu-uc3m.git && cd sepsis-icu-uc3m`
 2. `pip install -r requirements.txt`
 3. `python src/00_download_data.py`
-4. `python src/05_create_cross_hospital_splits.py` to generate the cross-hospital split manifest.
-5. `python src/02_baseline_lgbm.py`, `python src/03_train_grud.py` and `python src/04_train_seft.py`
+4. `python src/03_train_grud.py` to run the original GRU-D and LightGBM validation experiment.
+5. `python src/05_create_cross_hospital_splits.py` to generate the optional cross-hospital split manifest.
+6. `python src/03_train_grud.py --cross-hospital` to run A → B followed by B → A and report the source-validation minus target-test Utility gap.
+7. `python src/02_baseline_lgbm.py` and `python src/04_train_seft.py` for the other existing experiments.
+
+The optional cross-hospital run writes `results/cross_hospital_summary.csv` and per-seed metrics to `results/cross_hospital_runs.json`. The test threshold is selected on the source hospital's validation split and reused unchanged on the target hospital.
 
 ## Anti-Leakage Rules
-- Always use `splits/patient_splits.csv` (never split by rows).
+- Always use a patient-level split manifest (never split by rows); use `patient_splits.csv` for the original experiment and `cross_hospital_splits.csv` for the flagged cross-hospital run.
 - Keep `split == "test"` locked until final poster evaluation; tune only on `val`.
 - Always report `mean ± std` across seeds `[42, 100, 2026]`.
 

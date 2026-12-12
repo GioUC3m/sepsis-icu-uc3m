@@ -1,10 +1,23 @@
-﻿import os, json, random, numpy as np, pandas as pd, lightgbm as lgb, torch, torch.nn as nn
+﻿import argparse, os, json, random, numpy as np, pandas as pd, torch, torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 from tqdm import tqdm
 from metrics import evaluate_predictions
+from metrics_cross_hospital import (
+    evaluate_cross_hospital_predictions,
+    evaluate_lgbm_cross_hospital,
+    evaluate_lgbm_subset,
+    summarize_results,
+)
 
-SPLITS_PATH, RESULTS_DIR, SEEDS, MAX_SEQ_LEN = os.path.join("splits", "patient_splits.csv"), "results", [42, 100, 2026], 168
-os.makedirs(RESULTS_DIR, exist_ok=True)
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LEGACY_SPLITS_PATH = os.path.join(ROOT_DIR, "splits", "patient_splits.csv")
+CROSS_HOSPITAL_SPLITS_PATH = os.path.join(ROOT_DIR, "splits", "cross_hospital_splits.csv")
+RESULTS_DIR = os.path.join(ROOT_DIR, "results")
+SEEDS, MAX_SEQ_LEN = [42, 100, 2026], 168
+CROSS_HOSPITAL_EXPERIMENTS = [
+    ("A_to_B", "A", "B"),
+    ("B_to_A", "B", "A"),
+]
 CLINICAL_COLS = ["HR","O2Sat","Temp","SBP","MAP","DBP","Resp","EtCO2","BaseExcess","HCO3","FiO2","pH","PaCO2","SaO2","AST","BUN","Alkalinephos","Calcium","Chloride","Creatinine","Bilirubin_direct","Glucose","Lactate","Magnesium","Phosphate","Potassium","Bilirubin_total","TroponinI","Hct","Hgb","PTT","WBC","Fibrinogen","Platelets"]
 DEMO_COLS = ["Age", "Gender", "Unit1", "Unit2", "HospAdmTime", "ICULOS"]
 def set_seed(seed):
@@ -21,12 +34,45 @@ def prepare_patient_sequence(df):
             if mask[t, d] == 1.0: last_val, last_t, x_last[t, d], delta_t[t, d] = raw[t, d], t, raw[t, d], 0.0
             else: x_last[t, d], delta_t[t, d] = last_val, (float(t - last_t) if last_t != -1 else float(t + 1))
     return raw, mask, x_last, delta_t, df[DEMO_COLS].to_numpy(dtype=np.float32), df["SepsisLabel"].to_numpy(dtype=np.float32)
-def load_patients(df_meta, split_name):
-    sub = df_meta[(df_meta["split"] == split_name) & (df_meta["dev_subset"] == 1)].reset_index(drop=True)
+def load_patients(df_meta, experiment, split_name):
+    sub = df_meta[
+        (df_meta["experiment"] == experiment) & (df_meta["split"] == split_name)
+    ].reset_index(drop=True)
+    if sub.empty:
+        raise ValueError(f"No patients found for {experiment}/{split_name}.")
+
     patients = []
     for _, row in tqdm(sub.iterrows(), total=len(sub)):
-        raw, mask, x_last, delta_t, demo, y = prepare_patient_sequence(pd.read_csv(row["filepath"], sep="|"))
+        path = row["filepath"]
+        if not os.path.isabs(path):
+            path = os.path.join(ROOT_DIR, path)
+        raw, mask, x_last, delta_t, demo, y = prepare_patient_sequence(pd.read_csv(path, sep="|"))
         patients.append({"patient_id": row["patient_id"], "hospital": row["hospital"], "raw": raw, "mask": mask, "x_last": x_last, "delta_t": delta_t, "demo": demo, "y": y})
+    return patients
+
+
+def load_legacy_patients(df_meta, split_name):
+    sub = df_meta[
+        (df_meta["split"] == split_name) & (df_meta["dev_subset"] == 1)
+    ].reset_index(drop=True)
+    patients = []
+    for _, row in tqdm(sub.iterrows(), total=len(sub)):
+        path = row["filepath"]
+        if not os.path.isabs(path):
+            path = os.path.join(ROOT_DIR, path)
+        raw, mask, x_last, delta_t, demo, y = prepare_patient_sequence(
+            pd.read_csv(path, sep="|")
+        )
+        patients.append({
+            "patient_id": row["patient_id"],
+            "hospital": row["hospital"],
+            "raw": raw,
+            "mask": mask,
+            "x_last": x_last,
+            "delta_t": delta_t,
+            "demo": demo,
+            "y": y,
+        })
     return patients
 
 def compute_train_stats(train_patients):
@@ -109,23 +155,169 @@ def train_single_seed(seed, train_loader, val_loader, y_val_list):
         if res_ep["auprc"] > best_auprc: best_auprc, best_probs, best_state = res_ep["auprc"], probs_val, {k: v.cpu().clone() for k, v in model.state_dict().items()}
     model.load_state_dict(best_state)
     return evaluate_predictions(y_val_list, best_probs), best_probs, model
-def evaluate_lgbm_subset(train_pacs, val_pacs, y_val_list):
-    to_tab = lambda pacs: (np.vstack([np.hstack([pd.DataFrame(p["raw"]).ffill().to_numpy(dtype=np.float32), p["demo"], p["mask"], p["delta_t"]]) for p in pacs]), np.concatenate([p["y"].astype(np.int32) for p in pacs]))
-    X_tr, y_tr = to_tab(train_pacs); X_va, _ = to_tab(val_pacs); lengths = [len(p["y"]) for p in val_pacs]; runs = []
-    for seed in SEEDS:
-        clf = lgb.LGBMClassifier(objective="binary", learning_rate=0.05, num_leaves=31, min_child_samples=50, subsample=0.8, colsample_bytree=0.8, n_estimators=250, random_state=seed, n_jobs=-1, verbose=-1).fit(X_tr, y_tr)
-        pf = clf.predict_proba(X_va)[:, 1]; pl, idx = [], 0
-        for L in lengths: pl.append(pf[idx:idx + L]); idx += L
-        runs.append(evaluate_predictions(y_val_list, pl))
-    return runs
-if __name__ == "__main__":
-    df_meta = pd.read_csv(SPLITS_PATH)
-    train_pacs, val_pacs = load_patients(df_meta, "train"), load_patients(df_meta, "val")
+def run_experiment(df_meta, experiment, source_hospital, target_hospital):
+    print(f"\n{'=' * 72}\n{experiment}: train/validate on {source_hospital}, test on {target_hospital}\n{'=' * 72}")
+    train_pacs = load_patients(df_meta, experiment, "train")
+    val_pacs = load_patients(df_meta, experiment, "val")
+    test_pacs = load_patients(df_meta, experiment, "test")
     y_val_list = [p["y"].astype(int) for p in val_pacs]
-    cm, cs, dm, ds = compute_train_stats(train_pacs)
-    train_norm, val_norm = normalize_patients(train_pacs, cm, cs, dm, ds, True), normalize_patients(val_pacs, cm, cs, dm, ds, False)
-    val_loader = DataLoader(SepsisSeqDataset(val_norm), batch_size=64, shuffle=False, collate_fn=collate_patients)
-    lgbm_runs = evaluate_lgbm_subset(train_pacs, val_pacs, y_val_list)
-    grud_runs = [train_single_seed(s, DataLoader(SepsisSeqDataset(train_norm), batch_size=64, shuffle=True, collate_fn=collate_patients), val_loader, y_val_list)[0] for s in SEEDS]
-    summ = lambda r: {c: f"{pd.DataFrame(r)[c].mean():.4f} ± {pd.DataFrame(r)[c].std():.4f}" for c in pd.DataFrame(r).columns if c != "threshold"}
-    print(pd.DataFrame({"LightGBM": summ(lgbm_runs), "GRU-D": summ(grud_runs)}).T.to_string())
+    y_test_list = [p["y"].astype(int) for p in test_pacs]
+
+    clin_mean, clin_std, demo_mean, demo_std = compute_train_stats(train_pacs)
+    train_norm = normalize_patients(
+        train_pacs, clin_mean, clin_std, demo_mean, demo_std, truncate=True
+    )
+    val_norm = normalize_patients(
+        val_pacs, clin_mean, clin_std, demo_mean, demo_std
+    )
+    test_norm = normalize_patients(
+        test_pacs, clin_mean, clin_std, demo_mean, demo_std
+    )
+    val_loader = DataLoader(
+        SepsisSeqDataset(val_norm),
+        batch_size=64,
+        shuffle=False,
+        collate_fn=collate_patients,
+    )
+    test_loader = DataLoader(
+        SepsisSeqDataset(test_norm),
+        batch_size=64,
+        shuffle=False,
+        collate_fn=collate_patients,
+    )
+
+    grud_runs = []
+    for seed in SEEDS:
+        train_loader = DataLoader(
+            SepsisSeqDataset(train_norm),
+            batch_size=64,
+            shuffle=True,
+            collate_fn=collate_patients,
+        )
+        _, val_probs, model = train_single_seed(
+            seed, train_loader, val_loader, y_val_list
+        )
+        test_probs = predict_grud(model, test_loader)
+        evaluation = evaluate_cross_hospital_predictions(
+            y_val_list, val_probs, y_test_list, test_probs
+        )
+        grud_runs.append({"seed": seed, **evaluation})
+
+    lgbm_runs = evaluate_lgbm_cross_hospital(
+        train_pacs, val_pacs, test_pacs, y_val_list, y_test_list, SEEDS
+    )
+    return {
+        "source_hospital": source_hospital,
+        "target_hospital": target_hospital,
+        "models": {"GRU-D": grud_runs, "LightGBM": lgbm_runs},
+    }
+
+
+def run_cross_hospital():
+    if not os.path.exists(CROSS_HOSPITAL_SPLITS_PATH):
+        raise FileNotFoundError(
+            f"Cross-hospital split file not found: {CROSS_HOSPITAL_SPLITS_PATH}. "
+            "Run src/05_create_cross_hospital_splits.py first."
+        )
+
+    df_meta = pd.read_csv(CROSS_HOSPITAL_SPLITS_PATH)
+    required_columns = {"experiment", "split", "hospital", "filepath", "patient_id"}
+    missing_columns = required_columns - set(df_meta.columns)
+    if missing_columns:
+        raise ValueError(
+            f"Split file is missing required columns: {', '.join(sorted(missing_columns))}"
+        )
+
+    folds = {}
+    for experiment, source_hospital, target_hospital in CROSS_HOSPITAL_EXPERIMENTS:
+        folds[experiment] = run_experiment(
+            df_meta, experiment, source_hospital, target_hospital
+        )
+
+    summary, display_summary = summarize_results(
+        folds, CROSS_HOSPITAL_EXPERIMENTS
+    )
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+    summary_path = os.path.join(RESULTS_DIR, "cross_hospital_summary.csv")
+    runs_path = os.path.join(RESULTS_DIR, "cross_hospital_runs.json")
+    summary.to_csv(summary_path, index=False)
+    with open(runs_path, "w", encoding="utf-8") as output_file:
+        json.dump(
+            {
+                "seeds": SEEDS,
+                "gap_definition": "source validation utility - target test utility",
+                "folds": folds,
+            },
+            output_file,
+            indent=2,
+        )
+
+    print("\nCross-hospital results (mean ± std across seeds)")
+    print("Gap = source validation Utility - target test Utility")
+    print(display_summary.to_string(index=False))
+    print(f"\nSaved summary: {summary_path}")
+    print(f"Saved per-seed metrics: {runs_path}")
+
+
+def run_legacy_evaluation():
+    df_meta = pd.read_csv(LEGACY_SPLITS_PATH)
+    train_pacs = load_legacy_patients(df_meta, "train")
+    val_pacs = load_legacy_patients(df_meta, "val")
+    y_val_list = [p["y"].astype(int) for p in val_pacs]
+
+    clin_mean, clin_std, demo_mean, demo_std = compute_train_stats(train_pacs)
+    train_norm = normalize_patients(
+        train_pacs, clin_mean, clin_std, demo_mean, demo_std, truncate=True
+    )
+    val_norm = normalize_patients(
+        val_pacs, clin_mean, clin_std, demo_mean, demo_std
+    )
+    val_loader = DataLoader(
+        SepsisSeqDataset(val_norm),
+        batch_size=64,
+        shuffle=False,
+        collate_fn=collate_patients,
+    )
+    lgbm_runs = evaluate_lgbm_subset(train_pacs, val_pacs, y_val_list, SEEDS)
+    grud_runs = [
+        train_single_seed(
+            seed,
+            DataLoader(
+                SepsisSeqDataset(train_norm),
+                batch_size=64,
+                shuffle=True,
+                collate_fn=collate_patients,
+            ),
+            val_loader,
+            y_val_list,
+        )[0]
+        for seed in SEEDS
+    ]
+    summarize = lambda runs: {
+        metric: f"{pd.DataFrame(runs)[metric].mean():.4f} ± "
+        f"{pd.DataFrame(runs)[metric].std():.4f}"
+        for metric in pd.DataFrame(runs).columns
+        if metric != "threshold"
+    }
+    print(pd.DataFrame({
+        "LightGBM": summarize(lgbm_runs),
+        "GRU-D": summarize(grud_runs),
+    }).T.to_string())
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Train and evaluate GRU-D.")
+    parser.add_argument(
+        "--cross-hospital",
+        action="store_true",
+        help="Run A -> B and B -> A using cross_hospital_splits.csv.",
+    )
+    args = parser.parse_args()
+    if args.cross_hospital:
+        run_cross_hospital()
+    else:
+        run_legacy_evaluation()
+
+
+if __name__ == "__main__":
+    main()
