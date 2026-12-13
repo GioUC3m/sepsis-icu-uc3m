@@ -20,6 +20,7 @@
 \begin{column}{\colwidth}
   \begin{block}{1. Clinical Motivation \& Dataset (PhysioNet 2019)}
     \begin{itemize}
+      \item \textbf{Clinical decision:} every hour of an ICU stay, using only data charted so far, flag patients likely to develop sepsis (Sepsis-3) within the next $\sim$6\,h, so the bedside team reassesses them and starts the sepsis bundle (cultures, lactate, antibiotics) earlier. A missed case delays antibiotics, and every hour of delay raises mortality; a false alarm costs a bedside review and, if frequent, alarm fatigue. Current standard: rule-based screening with bedside scores (qSOFA, SIRS, NEWS2), our baselines in Section~3.
       \item \textbf{Cohort:} 40,336 ICU patients across two hospitals (Hospital A: 20,336, 8.80\% sepsis; Hospital B: 20,000, 5.71\% sepsis; median stay 38--39\,h).
       \item \textbf{Severe Sparsity:} Vitals (\texttt{HR}, \texttt{MAP}, \texttt{O2Sat}) are sampled $\sim$85--90\% of hours, whereas key labs (\texttt{Lactate}, \texttt{TroponinI}) are missing in \textbf{97.3\%--99.0\%} of hours.
       \item \textbf{Research Questions:} \textbf{RQ1} (Informative missingness \& decay in GRU-D vs. LightGBM) and \textbf{RQ2} (Cross-hospital generalization $A \leftrightarrow B$).

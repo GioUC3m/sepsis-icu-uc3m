@@ -22,6 +22,7 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 - `src/08_case_studies_hour0.py`: Interpretability II — sensitivity check excluding patients septic at admission (hour 0), alarm-level summary, and case studies (true positive, missed case, false positive) selected by a pre-declared median rule.
 - `src/09_clinical_baselines.py`: Clinical baselines — qSOFA, SIRS, NEWS2 and a partial SOFA (plus its increase) computed hour by hour from the same data, compared with LightGBM and GRU-D on the same val patients (patient-level bootstrap CIs, utility at standard and val-tuned cut-offs, patient-level alarm summary).
 - `src/10_calibration.py`: Calibration of LightGBM, GRU-D and SeFT on val — quantile-bin reliability diagrams with patient-level bootstrap CIs, Brier, ECE (uniform and quantile bins), calibration-in-the-large, calibration slope/intercept, per-hospital calibration, and Platt/isotonic recalibration with patient-level cross-fitting. Retrains SeFT with the unchanged functions of `04_train_seft.py`.
+- `src/11_threshold_analysis.py`: Alarm-threshold analysis — utility vs. threshold on an extended grid (0.001–0.5) for LightGBM, GRU-D and SeFT, repo grid vs. extended grid with patient-level cross-fitting inside val, alarm burden at each optimum, and per-hospital optimal thresholds. Does not modify `metrics.py`.
 - `requirements.txt`: Python dependencies.
 
 ## How to Reproduce
@@ -39,6 +40,7 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 12. `python src/08_case_studies_hour0.py` for the hour-0 sensitivity check, alarm summary and case-study figure (requires step 11).
 13. `python src/09_clinical_baselines.py` for the clinical-score baselines (~1 min). The comparison with LightGBM/GRU-D uses the validation predictions saved in step 11. Outputs in `results/clinical_baselines/`.
 14. `python src/10_calibration.py` for the calibration analysis (~15 min the first time, mostly SeFT training; cached afterwards). Requires step 11. Outputs in `results/calibration/`.
+15. `python src/11_threshold_analysis.py` for the threshold analysis (< 1 min). Requires steps 11 and 14. Outputs in `results/threshold/`.
 
 ## Anti-Leakage Rules
 - Always use a patient-level split manifest (never split by rows); use `patient_splits.csv` for the original experiment and `cross_hospital_splits.csv` for the flagged cross-hospital run.
@@ -76,7 +78,7 @@ Key findings:
 - **SHAP vs. permutation agree only partially** (Spearman 0.31–0.33, 5/10 shared top variables): HR, Temp, SBP and Potassium matter through their values; direct bilirubin, AST and base excess through their measurement pattern.
 - **Temporal attribution:** septic patients already have elevated risk (≈0.12 vs. 0.01) 24 h before onset with little further increase, i.e. the model mostly flags sicker patients rather than an acute trajectory.
 - **Hour-0 sensitivity:** 15/110 septic val patients are positive at admission (32 with onset within 12 h). Excluding them changes utility from 0.3744 to 0.3527 (LightGBM) and from 0.3445 to 0.3590 (GRU-D); retraining LightGBM without them gives 0.3766 — within noise.
-- **Alarm summary (LightGBM, seed-averaged):** 80% of septic patients alarmed in the [−12 h, +3 h] window, 36% of non-septic patients receive ≥ 1 alarm, 6.75 patients alarmed per detected case. The selected threshold (0.02) lies at the lower edge of the search grid in `metrics.find_best_threshold`.
+- **Alarm summary (LightGBM, seed-averaged):** 80% of septic patients alarmed in the [−12 h, +3 h] window, 36% of non-septic patients receive ≥ 1 alarm, 6.75 patients alarmed per detected case. The selected threshold (0.02) lies at the lower edge of the search grid in `metrics.find_best_threshold`; see "Alarm Threshold" below for why this does not matter.
 
 Caveats: thresholds are tuned on `val` (optimistic, as in the table above); 110 septic patients in val, so differences of ~0.02 utility are within noise.
 
@@ -123,7 +125,29 @@ Key findings:
 - **Hospital B is systematically over-predicted** (mean predicted / observed: LightGBM 1.98, GRU-D 2.13, SeFT 1.51 in B vs. 1.08, 1.17, 0.85 in A): a single model does not adapt to B's lower base rate. Recalibration should be site-specific before deployment.
 - **Recalibration fixes it cheaply:** Platt scaling with 5-fold patient-level cross-fitting brings the slope to ≈ 0.98 and the mean predicted / observed ratio to ≈ 1.01 for all models, lowers Brier (LightGBM 0.0201 → 0.0168) and quantile-ECE (0.0132 → 0.0039), and changes AUROC by < 0.01 (the small change comes from fitting a different map per fold). For the final `test` evaluation the recalibrator can be fitted on the whole val split.
 
+## Alarm Threshold (`dev_subset` val, 3 seeds)
+
+`metrics.find_best_threshold` searches 0.02–0.50; LightGBM's optimum sits at the lower edge (0.02). Is the grid too narrow?
+
+| Model | Repo grid: threshold | Utility (in-sample) | Utility (cross-fitted) | Extended grid: threshold | Utility (in-sample) | Utility (cross-fitted) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| LightGBM | 0.020 | 0.3744 ± 0.0097 | **0.3704 ± 0.0115** | 0.017 | 0.3772 ± 0.0107 | 0.3582 ± 0.0205 |
+| GRU-D | 0.037 | 0.3445 ± 0.0109 | 0.3445 ± 0.0109 | 0.036 | 0.3457 ± 0.0128 | 0.3418 ± 0.0163 |
+| SeFT | 0.027 | 0.2650 ± 0.0116 | 0.2515 ± 0.0186 | 0.025 | 0.2721 ± 0.0166 | 0.2593 ± 0.0207 |
+
+In-sample = threshold chosen and evaluated on the same val patients (what the main table reports). Cross-fitted = threshold chosen on 4/5 of the val patients and evaluated on the held-out 1/5 (5 folds, by patient), which estimates what the selection rule will deliver on new patients.
+
+Key findings:
+- **The grid edge costs almost nothing.** Extending the grid down to 0.001 raises LightGBM's in-sample utility by only +0.003 (optimum 0.017), and the cross-fitted utility is *lower* with the extended grid (0.358 vs. 0.370): the extra gain is selection noise. GRU-D and SeFT optima lie inside the repo grid.
+- **The utility curve falls steeply below ≈ 0.01** (it becomes negative below ≈ 0.004 for LightGBM) and slowly above the optimum, so a lower bound of 0.02 is a safe choice; a wider grid adds risk without benefit.
+- **In-sample selection is slightly optimistic** (LightGBM −0.004, SeFT −0.014 when cross-fitted), well within the seed variability; the locked `test` evaluation will remove this bias.
+- **Alarm burden at the optimum:** LightGBM alarms 82% of septic patients in the reward window but also 37% of non-septic patients (6.7 patients alarmed per detected case); GRU-D reaches the same sensitivity while alarming 87% of non-septic patients (14.4 per detected case), because its risk crosses the threshold at least once in most stays.
+- **Per hospital the optimum differs** (LightGBM: 0.017 in A vs. 0.031 in B), consistent with the over-prediction in Hospital B found in the calibration analysis; a site-specific threshold would raise LightGBM's B utility from 0.312 to 0.330 (in-sample).
+
+Recommendation: keep the repo grid [0.02, 0.50] unchanged for the final `test` evaluation.
+
 ## Remaining Tasks for the Team
+- [X] **Threshold grid check:** utility vs. threshold and cross-fitted selection (`src/11_threshold_analysis.py`).
 - [X] **Calibration:** reliability diagrams, calibration slope and per-hospital analysis (`src/10_calibration.py`).
 - [X] **Clinical baselines:** qSOFA, SIRS, NEWS2 and partial SOFA on the same data (`src/09_clinical_baselines.py`).
 - [X] **Second Paper Model:** Implement **SeFT** or **mTAN** reusing `src/03_train_grud.py` and `src/metrics.py`.
