@@ -20,6 +20,7 @@
 \begin{column}{\colwidth}
   \begin{block}{1. Clinical Motivation \& Dataset (PhysioNet 2019)}
     \begin{itemize}
+      \item \textbf{Clinical decision:} every hour of an ICU stay, using only data charted so far, flag patients likely to develop sepsis (Sepsis-3) within the next $\sim$6\,h, so the bedside team reassesses them and starts the sepsis bundle (cultures, lactate, antibiotics) earlier. A missed case delays antibiotics, and every hour of delay raises mortality; a false alarm costs a bedside review and, if frequent, alarm fatigue. Current standard: rule-based screening with bedside scores (qSOFA, SIRS, NEWS2), our baselines in Section~3.
       \item \textbf{Cohort:} 40,336 ICU patients across two hospitals (Hospital A: 20,336, 8.80\% sepsis; Hospital B: 20,000, 5.71\% sepsis; median stay 38--39\,h).
       \item \textbf{Severe Sparsity:} Vitals (\texttt{HR}, \texttt{MAP}, \texttt{O2Sat}) are sampled $\sim$85--90\% of hours, whereas key labs (\texttt{Lactate}, \texttt{TroponinI}) are missing in \textbf{97.3\%--99.0\%} of hours.
       \item \textbf{Research Questions:} \textbf{RQ1} (Informative missingness \& decay in GRU-D vs. LightGBM) and \textbf{RQ2} (Cross-hospital generalization $A \leftrightarrow B$).
@@ -57,6 +58,7 @@ Experiment B$\rightarrow$A: 80\% of B train / 20\% of B val / 100\% of A test.
     \vspace{0.6em}
     \begin{itemize}
       \item \textbf{ML vs.\ bedside scores:} LightGBM beats the best score (NEWS2) by $+0.12$ AUROC (95\% CI 0.08--0.17, patient-level bootstrap) and $\approx$2.7$\times$ utility. At their standard cut-offs, SIRS $\geq$2 and NEWS2 $\geq$5 alarm 86--87\% of septic patients but also 70--74\% of non-septic ones ($\approx$11--12 patients alarmed per detected case vs.\ 6.75 for LightGBM). $^\dagger$Scores approximated from available data (no GCS/AVPU, PaO$_2$ or vasopressors); cut-off tuned on val, like the ML thresholds.
+      \item \textbf{Calibration:} all models are well calibrated below $\approx$0.05 risk but over-confident at high risk (calibration slope LightGBM 0.55, GRU-D 0.69, SeFT 0.81; ideal 1). SeFT is the best calibrated model despite the lowest AUROC. Hospital B is over-predicted by all models (predicted/observed 1.5--2.1 vs.\ 0.85--1.17 in A). Platt scaling with patient-level cross-fitting restores slope $\approx$0.98 at $<$0.01 AUROC cost $\Rightarrow$ site-specific recalibration is needed before deployment.
       \item \texttt{[TODO: Replace with final locked TEST set table + PR/Calibration figure]}.
       Output for seft method train on the full dataset:
 | **SeFT** | 0.3440 ± 0.0055 | 0.0814 ± 0.0005 | 0.7976 ± 0.0028 | 0.0170 ± 0.0
