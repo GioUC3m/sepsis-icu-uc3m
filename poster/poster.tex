@@ -10,7 +10,7 @@
 \newcommand{\separatorcolumn}{\begin{column}{\sepwidth}\end{column}}
 
 \title{Early Sepsis Prediction from Irregular and Incomplete ICU Time Series}
-\author{Maciej Kuźmicki \and Joaquin \and Giovanny Valladares  }
+\author{Maciej Kuźmicki \and Joaquín Leroy \and Giovanny Valladares  }
 \institute{Universidad Carlos III de Madrid (UC3M) --- Healthcare Machine Learning (Project 3)}
 \begin{document}
 \begin{frame}[t]
@@ -41,6 +41,7 @@ Experiment B$\rightarrow$A: 80\% of B train / 20\% of B val / 100\% of A test.
   \end{block}
     \begin{block}{3. Final Test Results (locked \texttt{test}, 6{,}051 patients, 440 septic)}
     \centering
+    {\small
     \begin{tabular}{lcccc}
       \toprule
       \textbf{Model} & \textbf{Utility} & \textbf{AUPRC} & \textbf{AUROC} & \textbf{ECE} \\
@@ -55,9 +56,13 @@ Experiment B$\rightarrow$A: 80\% of B train / 20\% of B val / 100\% of A test.
       qSOFA ($\geq$2) & 0.0184 & 0.0225 & 0.5757 & -- \\
       \bottomrule
     \end{tabular}
+    }
 
     \vspace{0.3em}
     {\small Models trained on \texttt{dev\_subset} train; threshold, Platt map and score cut-offs chosen on \texttt{dev\_subset} val; \texttt{test} evaluated once. Mean$\pm$std over 3 seeds; CIs: patient-level bootstrap.}
+    \vspace{0.5em}
+    \includegraphics[width=0.9\linewidth]{figures/fig_final_test.png}
+    {\small \textbf{Test set:} utility and AUROC with patient-level bootstrap 95\% CI (seed-averaged predictions; thresholds and cut-offs from val) and calibration before/after Platt scaling fitted on val.}
     \vspace{0.6em}
     \begin{itemize}
       \item \textbf{RQ1:} LightGBM beats GRU-D in utility ($+0.056$, 95\% CI 0.026--0.084) and AUROC ($+0.021$, 0.010--0.034); AUPRC is tied. No degradation from val to test (LightGBM 0.374 $\rightarrow$ 0.396). At the same sensitivity (82\% of septic patients alarmed in $[-12\,\text{h}, +3\,\text{h}]$), LightGBM alarms 37\% of non-septic patients vs.\ 86\% for GRU-D (6.7 vs.\ 14.5 patients alarmed per detected case).
@@ -84,6 +89,10 @@ Experiment B$\rightarrow$A: 80\% of B train / 20\% of B val / 100\% of A test.
       B$\rightarrow$A & SeFT & \textbf{0.3290$\pm$0.0123} & \textbf{-0.0297$\pm$0.0134} & \textbf{0.0826$\pm$0.0015} & 0.7555$\pm$0.0136 \\
       \bottomrule
     \end{tabular}
+    \vspace{0.6em}
+    \begin{itemize}
+      \item \textbf{Caveat -- different populations:} Hospital A has more septic patients than B (8.8\% vs.\ 5.7\% of patients; $\approx$2.2\% vs.\ 1.4\% of hours with SepsisLabel$=$1). AUPRC scales with prevalence and the normalised utility depends on the case mix, so part of each gap (source val utility $-$ target test utility) reflects the target population rather than the distribution shift. AUROC, which does not depend on prevalence, is the fairest metric to compare directions.
+    \end{itemize}
   \end{block}
   \begin{itemize}
       \item \textbf{Direction-dependent robustness:} No single model dominates both transfer directions; GRU-D degrades least in $\text{A}\to\text{B}$ ($\Delta = 0.1372$), whereas SeFT shows the highest resilience in $\text{B}\to\text{A}$ with no performance drop ($\Delta = -0.0297$).
@@ -132,7 +141,7 @@ pH & 11.4 & 2.1 & $-9.3$ \\
 \begin{itemize}
     \item \textbf{Asymmetric monitoring protocols:} Hospital B logs diastolic blood pressure (DBP) far more densely ($+34.9\,\text{pp}$), whereas Hospital A records respiratory rate ($-12.1\,\text{pp}$) and blood-gas/ventilatory parameters ($\text{FiO}_2$, base excess, pH) significantly more frequently.
 \item \textbf{Lab-panel density vs.\ cohort coverage:} Even for routine labs ordered across $>90\%$ of patients in both sites (e.g., Hct, potassium, creatinine), hourly sampling density is consistently higher in Hospital A (e.g., Hct $12.1\%$ vs.\ $5.8\%$).
-\item \textbf{Why time-aware models win:} Because clinical ordering frequency carries strong prognostic signal (informative missingness), LightGBM suffers heavy degradation when sampling rates shift, whereas GRU-D and SeFT explicitly encode irregular intervals ($\Delta t$) and preserve cross-site performance.
+\item \textbf{Why transfer is hard:} because ordering frequency carries prognostic signal (informative missingness), all models partly learn site-specific measurement patterns. GRU-D relies on them even more than LightGBM (utility $-0.115$ vs.\ $-0.034$ without masks), so encoding $\Delta t$ does not by itself protect against protocol shifts.
 \end{itemize}
 
 \end{block}
@@ -142,6 +151,7 @@ pH & 11.4 & 2.1 & $-9.3$ \\
   \begin{block}{6. Interpretability: Physiology or Clinician Behaviour?}
     \textbf{(a) Retraining ablation} (\texttt{dev\_subset} val, 3 seeds): remove measurement-process information (masks, $\Delta t$).
     \begin{center}
+    {\small
     \begin{tabular}{llcc}
       \toprule
       \textbf{Model} & \textbf{Input} & \textbf{Utility} & \textbf{AUROC} \\
@@ -155,27 +165,28 @@ pH & 11.4 & 2.1 & $-9.3$ \\
       GRU & no mask, no decay & 0.230$\pm$0.071 & 0.727$\pm$0.044 \\
       \bottomrule
     \end{tabular}
+    }
     \end{center}
     \begin{itemize}
-      \item \textbf{When a variable is measured is itself predictive:} without any clinical value, LightGBM reaches AUROC 0.775 (Agniel et al.). GRU-D relies \emph{more} on the measurement process than LightGBM (utility $-0.115$ vs.\ $-0.034$ when it is removed).
-      \item \textbf{(b) TreeSHAP} (stable across seeds, Spearman $\rho = 0.98$): values 56\%, $\Delta t$ 25\%, demographics/admin 18\%, masks 1\% of total $|$SHAP$|$. Top features: $\Delta t$ of FiO$_2$, ICU length of stay, hospital admission time.
-      \item \textbf{Site shortcut:} $\Delta t$ of FiO$_2$ raises the risk in Hospital A (mean SHAP $+0.07$) but lowers it in B ($-0.16$), where FiO$_2$ is rarely charted (13.1\% vs.\ 2.1\% of hours, Sec.~5); EtCO$_2$, recorded only in B, acts the same way.
-      \item \textbf{Two methods, partial agreement:} SHAP and test-time permutation share 5 of their top-10 variables (Spearman 0.31--0.33). Value-driven: HR, Temp, SBP, K$^+$; measurement-driven: direct bilirubin, AST, base excess.
-      \item \textbf{Temporal attribution:} the mean risk of septic patients is already $\approx$0.12 (vs.\ 0.01 for non-septic) 24\,h before onset and barely rises: the model flags \emph{sicker patients} rather than an acute trajectory.
-      \item \textbf{Hour-0 sensitivity:} 15/110 septic val patients are positive at admission (32 with onset $\leq$12\,h). Excluding them: LightGBM 0.374$\rightarrow$0.353, GRU-D 0.345$\rightarrow$0.359; retraining LightGBM without them: 0.377 (within noise).
-      \item \textbf{Alarm policy} (LightGBM): 80\% of septic patients alarmed in $[-12, +3]$\,h, but 36\% of non-septic patients get $\geq$1 alarm (6.75 patients alarmed per detected case); the selected threshold (0.02) sits at the lower edge of the search grid.
+      \item \textbf{When a variable is measured is itself predictive:} with no clinical values, LightGBM still reaches AUROC 0.775 (Agniel et al.); GRU-D depends on it even more (utility $-0.115$ vs.\ $-0.034$ without it).
+      \item \textbf{(b) TreeSHAP} (Spearman $\rho = 0.98$ across seeds): values 56\%, $\Delta t$ 25\%, demographics 18\%, masks 1\%. Top features: $\Delta t$ of FiO$_2$, ICU length of stay, admission time.
+      \item \textbf{Site shortcut:} $\Delta t$ of FiO$_2$ raises the risk in A (SHAP $+0.07$) and lowers it in B ($-0.16$), where FiO$_2$ is rarely charted.
+      \item \textbf{SHAP vs.\ permutation:} 5 of 10 top variables shared (Spearman 0.31--0.33).
+      \item \textbf{Temporal:} septic patients' risk is already $\approx$0.12 (non-septic 0.01) 24\,h before onset and barely rises: the model flags \emph{sicker patients}, not an acute trajectory.
+      \item \textbf{Hour-0 check:} excluding the 15/110 patients septic at admission changes utility within noise (LightGBM 0.374$\rightarrow$0.353, GRU-D 0.345$\rightarrow$0.359).
     \end{itemize}
     \centering
-    \includegraphics[width=\linewidth]{figures/fig_case_studies.png}
+    \includegraphics[width=1\linewidth]{figures/fig_case_studies.png}
 
-    \textbf{Case studies} (median patient of each group, pre-declared rule): true positive driven by length of stay, missed short-stay case from B, early false alarms from FiO$_2$ timing.
+    \textbf{Case studies} (median patient per group): true positive driven by length of stay, missed short stay in B, early false alarms from FiO$_2$ timing.
   \end{block}
 
   \begin{alertblock}{7. Key Takeaways}
     \begin{itemize}
-    \item \textbf{Neural time-series models outperform trees across hospitals:} While no single model dominates both transfer directions, time-aware neural architectures (SeFT and GRU-D) consistently generalize better across sites than LightGBM.
-        \item \textbf{Protocol shifts drive cross-site degradation:} Cross-hospital performance drops due to differing clinical values and monitoring frequencies rather than patient demographics, requiring models that handle irregular sampling.
-        \item \textbf{Part of the signal is care process, not physiology:} measurement timing alone is highly predictive and the top feature (FiO$_2$ charting) encodes site-specific protocols, so external validation is required before clinical use.
+      \item \textbf{RQ1 -- engineered missingness beats learned decay:} on test, LightGBM with masks and $\Delta t$ beats GRU-D (utility 0.405 vs.\ 0.350, $+0.056$ [0.026, 0.084]) with half the alarms per detected case (6.7 vs.\ 14.5).
+      \item \textbf{RQ2 -- all models degrade across sites; none wins both directions:} GRU-D $\approx$ LightGBM for A$\rightarrow$B (0.263 vs.\ 0.258), SeFT best for B$\rightarrow$A (0.329 vs.\ 0.286).
+      \item \textbf{Part of the signal is care process:} measurement timing alone gives AUROC 0.775 and the top feature flips sign between sites, so external validation and site-specific thresholds and recalibration are needed.
+      \item \textbf{Alarm burden is the bottleneck:} all models beat NEWS2 ($+0.155$ AUROC), but at 82\% sensitivity LightGBM still alarms 37\% of non-septic patients.
     \end{itemize}
   \end{alertblock}
 \end{column}

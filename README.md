@@ -25,6 +25,7 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 - `src/11_threshold_analysis.py`: Alarm-threshold analysis — utility vs. threshold on an extended grid (0.001–0.5) for LightGBM, GRU-D and SeFT, repo grid vs. extended grid with patient-level cross-fitting inside val, alarm burden at each optimum, and per-hospital optimal thresholds. Does not modify `metrics.py`.
 - `src/12_final_test_evaluation.py`: One-shot final evaluation on the locked `test` split (LightGBM, GRU-D, SeFT and clinical scores) with everything tuned on val and patient-level bootstrap CIs. Requires `--unlock-test`.
 - `requirements.txt`: Python dependencies.
+- `poster/`: A0 poster (`poster.tex`, figures in `poster/figures/`) using the Gemini beamer theme (`beamerthemegemini.sty`, `beamercolorthemegemini.sty`, from https://github.com/anishathalye/gemini, MIT license). Upload the whole folder to Overleaf and compile with **LuaLaTeX** (Menu → Compiler); pdfLaTeX fails because the theme uses `fontspec` (Raleway and Lato fonts).
 
 ## How to Reproduce
 
@@ -200,8 +201,9 @@ Recommendation: keep the repo grid [0.02, 0.50] unchanged for the final `test` e
 - [ ] **Poster fixes:**
   - [ ] Section 1: review the new "Clinical decision" bullet (the one-sentence decision the assignment asks for) and shorten it if space is tight.
   - [X] Section 3: removed the leftover TODO and the Markdown table row inside the LaTeX (the SeFT full-dataset row is still in the git history: 0.3440 ± 0.0055 utility, 0.7976 ± 0.0028 AUROC, on val).
-  - [ ] Section 3: add a figure if space allows (`poster/figures/fig_final_test.png`: test utility/AUROC with CIs and calibration; `fig_reliability.png`: val calibration).
-  - [ ] Section 4: add a caveat that Hospitals A and B have different sepsis prevalence (8.8% vs. 5.7%), so part of the cross-hospital utility gap reflects the population, not only the distribution shift.
-  - [ ] Section 5, "Why time-aware models win": the claim that LightGBM suffers more from sampling-rate shifts contradicts the retraining ablation (GRU-D relies *more* on the measurement process: utility −0.115 vs. −0.034 for LightGBM when it is removed). Rephrase.
-  - [ ] Section 7: final takeaways once the `test` numbers are in.
+  - [X] Section 3: added `poster/figures/fig_final_test.png` (test utility/AUROC with CIs and calibration).
+  - [X] Section 4: add a caveat that Hospitals A and B have different sepsis prevalence (8.8% vs. 5.7%), so part of the cross-hospital utility gap reflects the population, not only the distribution shift.
+  - [X] Section 5, "Why time-aware models win" (now "Why transfer is hard"): the claim that LightGBM suffers more from sampling-rate shifts contradicts the retraining ablation (GRU-D relies *more* on the measurement process: utility −0.115 vs. −0.034 for LightGBM when it is removed). Rephrase.
+  - [X] Section 7: final takeaways rewritten with the `test` numbers (RQ1 and RQ2 separated; RQ2 figures pending the cross-hospital re-run).
+  - [ ] Re-check section 4 and the RQ2 takeaway against the clean-clone re-run of the cross-hospital experiments (in progress).
   - [ ] Compile in Overleaf (*Gemini beamerposter*) and check that columns 1 and 3 do not overflow.
