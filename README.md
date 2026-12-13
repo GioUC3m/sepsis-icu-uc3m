@@ -153,4 +153,13 @@ Recommendation: keep the repo grid [0.02, 0.50] unchanged for the final `test` e
 - [X] **Second Paper Model:** Implement **SeFT** or **mTAN** reusing `src/03_train_grud.py` and `src/metrics.py`.
 - [X] **RQ2 (Cross-Hospital):** Train on Hospital A and evaluate on Hospital B (and vice versa).
 - [X] **Interpretability (2 analyses):** Mask permutation/ablation (Agniel et al.) and hourly trajectory case studies + sensitivity check excluding septic-at-admission patients (hour 0).
-- [ ] **Final `test` Evaluation + A0 Poster** in Overleaf (*Gemini beamerposter*).
+- [ ] **Agree on the final setup before touching `test`:** which models (LightGBM, GRU-D, SeFT), threshold chosen on val with the current grid [0.02, 0.50] (see "Alarm Threshold": a wider grid does not help), and whether to apply Platt recalibration fitted on val (see "Calibration": it fixes the over-prediction in Hospital B at < 0.01 AUROC cost).
+- [ ] **Final `test` evaluation (run once):** train on train, select threshold (and recalibrator) on val, evaluate on the locked `test` split with patient-level bootstrap 95% CIs; then replace the val numbers in the poster and README tables.
+- [ ] **Poster fixes:**
+  - [ ] Section 1: review the new "Clinical decision" bullet (the one-sentence decision the assignment asks for) and shorten it if space is tight.
+  - [ ] Section 3 (lines ~55–56): remove the leftover TODO and the Markdown table row inside the LaTeX.
+  - [ ] Section 3: add the PR/calibration figure if space allows (`poster/figures/fig_reliability.png` is ready).
+  - [ ] Section 4: add a caveat that Hospitals A and B have different sepsis prevalence (8.8% vs. 5.7%), so part of the cross-hospital utility gap reflects the population, not only the distribution shift.
+  - [ ] Section 5, "Why time-aware models win": the claim that LightGBM suffers more from sampling-rate shifts contradicts the retraining ablation (GRU-D relies *more* on the measurement process: utility −0.115 vs. −0.034 for LightGBM when it is removed). Rephrase.
+  - [ ] Section 7: final takeaways once the `test` numbers are in.
+  - [ ] Compile in Overleaf (*Gemini beamerposter*) and check that columns 1 and 3 do not overflow.
