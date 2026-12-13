@@ -23,24 +23,32 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 - `src/09_clinical_baselines.py`: Clinical baselines — qSOFA, SIRS, NEWS2 and a partial SOFA (plus its increase) computed hour by hour from the same data, compared with LightGBM and GRU-D on the same val patients (patient-level bootstrap CIs, utility at standard and val-tuned cut-offs, patient-level alarm summary).
 - `src/10_calibration.py`: Calibration of LightGBM, GRU-D and SeFT on val — quantile-bin reliability diagrams with patient-level bootstrap CIs, Brier, ECE (uniform and quantile bins), calibration-in-the-large, calibration slope/intercept, per-hospital calibration, and Platt/isotonic recalibration with patient-level cross-fitting. Retrains SeFT with the unchanged functions of `04_train_seft.py`.
 - `src/11_threshold_analysis.py`: Alarm-threshold analysis — utility vs. threshold on an extended grid (0.001–0.5) for LightGBM, GRU-D and SeFT, repo grid vs. extended grid with patient-level cross-fitting inside val, alarm burden at each optimum, and per-hospital optimal thresholds. Does not modify `metrics.py`.
+- `src/12_final_test_evaluation.py`: One-shot final evaluation on the locked `test` split (LightGBM, GRU-D, SeFT and clinical scores) with everything tuned on val and patient-level bootstrap CIs. Requires `--unlock-test`.
 - `requirements.txt`: Python dependencies.
 
 ## How to Reproduce
+
+Run every command **from the repository root** (scripts `00`–`02` use paths relative to the current folder). Everything runs on CPU.
+
+Tested with Python 3.15.2, numpy 2.5.4, pandas 3.1.2, scikit-learn 1.10.0, scipy 1.18.1, lightgbm 4.7.0, torch 2.15.0 (CPU), matplotlib 3.11.2, tqdm 4.70.1 and requests 2.34.2. With these versions, a fresh clone reproduces every `dev_subset` validation number in this README and in the poster exactly (checked end to end for steps 4–8 and 12–16; the cross-hospital training, steps 9–11, was not re-run). Other versions may change the last decimals.
+
 1. `git clone https://github.com/GioUC3m/sepsis-icu-uc3m.git && cd sepsis-icu-uc3m`
 2. `pip install -r requirements.txt`
-3. `python src/00_download_data.py`
-4. `python src/02_baseline_lgbm.py` for the LightGBM-only experiment.
-5. `python src/03_train_grud.py` to run the original GRU-D and LightGBM validation experiment.
-6. `python src/04_train_seft.py` to run the original SeFT experiment
-7. `python src/05_create_cross_hospital_splits.py` to generate the optional cross-hospital split manifest.
-8. `python src/03_train_grud.py --cross-hospital` for GRU-D cross-hospital evaluation
-9. `python src/04_train_seft.py --cross-hospital` for SeFT cross-hospital evaluation.
-10. `python src/06_analyze_cross_hospital.py` to report feature shifts and compare all three cross-hospital methods.
-11. `python src/07_interp_physiology_vs_process.py` for the ablation, SHAP and permutation analyses (~40 min on CPU; add `--skip-grud` for a ~5 min LightGBM-only run). Outputs in `results/interpretability/`.
-12. `python src/08_case_studies_hour0.py` for the hour-0 sensitivity check, alarm summary and case-study figure (requires step 11).
-13. `python src/09_clinical_baselines.py` for the clinical-score baselines (~1 min). The comparison with LightGBM/GRU-D uses the validation predictions saved in step 11. Outputs in `results/clinical_baselines/`.
-14. `python src/10_calibration.py` for the calibration analysis (~15 min the first time, mostly SeFT training; cached afterwards). Requires step 11. Outputs in `results/calibration/`.
-15. `python src/11_threshold_analysis.py` for the threshold analysis (< 1 min). Requires steps 11 and 14. Outputs in `results/threshold/`.
+3. `python src/00_download_data.py` to download the 40,336 patient files into `data/raw/`.
+4. `python src/01_eda_and_splits.py` (optional) to print the EDA summary and regenerate `splits/patient_splits.csv`; it reproduces the committed file byte for byte.
+5. `python src/02_baseline_lgbm.py` for the LightGBM-only experiment (full train/val split, seed 42).
+6. `python src/03_train_grud.py` for the LightGBM and GRU-D rows of the validation table (~20 min; printed, not saved).
+7. `python src/04_train_seft.py` for the SeFT row (~30 min; saves `results/seft_dev_metrics.json`).
+8. `python src/05_create_cross_hospital_splits.py` (optional) to regenerate `splits/cross_hospital_splits.csv`; it reproduces the committed file.
+9. `python src/03_train_grud.py --cross-hospital` for GRU-D and LightGBM cross-hospital evaluation (full hospitals, several hours on CPU).
+10. `python src/04_train_seft.py --cross-hospital` for SeFT cross-hospital evaluation (several hours on CPU).
+11. `python src/06_analyze_cross_hospital.py` to report feature shifts and compare all three cross-hospital methods (requires steps 9 and 10).
+12. `python src/07_interp_physiology_vs_process.py` for the ablation, SHAP and permutation analyses (~45 min; add `--skip-grud` for a ~5 min LightGBM-only run). Outputs in `results/interpretability/`.
+13. `python src/08_case_studies_hour0.py` for the hour-0 sensitivity check, alarm summary and case-study figure (requires step 12).
+14. `python src/09_clinical_baselines.py` for the clinical-score baselines (~1 min; requires step 12). Outputs in `results/clinical_baselines/`.
+15. `python src/10_calibration.py` for the calibration analysis (~15 min, mostly SeFT training; requires step 12). Outputs in `results/calibration/`.
+16. `python src/11_threshold_analysis.py` for the threshold analysis (< 1 min; requires steps 12 and 15). Outputs in `results/threshold/`.
+17. `python src/12_final_test_evaluation.py --unlock-test` for the **one-shot final evaluation on the locked `test` split** (~45 min). Trains LightGBM, GRU-D and SeFT on `dev_subset` train; threshold, Platt recalibration and clinical-score cut-offs are chosen on `dev_subset` val; evaluated once on all 6,051 test patients with patient-level bootstrap 95% CIs. Outputs in `results/final_test/`. Without `--unlock-test` the script refuses to touch `test`.
 
 ## Anti-Leakage Rules
 - Always use a patient-level split manifest (never split by rows); use `patient_splits.csv` for the original experiment and `cross_hospital_splits.csv` for the flagged cross-hospital run.
@@ -52,8 +60,8 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 | Model | Utility Score | AUPRC | AUROC | Brier | ECE |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **LightGBM (Tabular + Masks)** | **0.3744 ± 0.0097** | 0.0821 ± 0.0056 | **0.8122 ± 0.0027** | 0.0210 ± 0.0008 | 0.0137 ± 0.0014 |
-| **GRU-D (Trainable Decay)** | 0.3453 ± 0.0099 | **0.0863 ± 0.0071** | 0.7874 ± 0.0065 | **0.0187 ± 0.0014** | 0.0099 ± 0.0041 |
-| **SeFT** | 0.2639 ± 0.0108 | 0.0819 ± 0.0054 | 0.7410 ± 0.0023 | 0.0171 ± 0.0001 | **0.0081 ± 0.0024** |
+| **GRU-D (Trainable Decay)** | 0.3445 ± 0.0109 | **0.0846 ± 0.0053** | 0.7856 ± 0.0073 | 0.0186 ± 0.0010 | 0.0096 ± 0.0034 |
+| **SeFT** | 0.2650 ± 0.0117 | 0.0818 ± 0.0053 | 0.7416 ± 0.0023 | **0.0171 ± 0.0001** | **0.0083 ± 0.0021** |
 
 ## Interpretability Results (`dev_subset` val, 3 seeds)
 
