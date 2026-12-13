@@ -39,29 +39,30 @@ Experiment B$\rightarrow$A: 80\% of B train / 20\% of B val / 100\% of A test.
       \item \textbf{Deep Learning 2 (SeFT):} Observation-wise embeddings of time, value, and modality with causal multi-head attention and cumulative weighted-mean aggregation, using Z-score normalization fitted strictly on \texttt{train}.
     \end{itemize}
   \end{block}
-    \begin{block}{3. Validation Results (\texttt{dev\_subset}, 3 Seeds)}
+    \begin{block}{3. Final Test Results (locked \texttt{test}, 6{,}051 patients, 440 septic)}
     \centering
     \begin{tabular}{lcccc}
       \toprule
       \textbf{Model} & \textbf{Utility} & \textbf{AUPRC} & \textbf{AUROC} & \textbf{ECE} \\
       \midrule
-      LightGBM (+Masks) & \textbf{0.3744$\pm$0.0097} & 0.0821$\pm$0.0056 & \textbf{0.8122$\pm$0.0027} & 0.0137$\pm$0.0014 \\
-      GRU-D (Decay) & 0.3445$\pm$0.0109 & \textbf{0.0846$\pm$0.0053} & 0.7856$\pm$0.0073 & 0.0096$\pm$0.0034 \\
-      SeFT & 0.2650$\pm$0.0117 & 0.0818$\pm$0.0053 & 0.7416$\pm$0.0023 & \textbf{0.0083$\pm$0.0021} \\
+      LightGBM (+Masks) & \textbf{0.3962$\pm$0.0022} & \textbf{0.0947$\pm$0.0029} & \textbf{0.8244$\pm$0.0020} & 0.0105$\pm$0.0002 \\
+      GRU-D (Decay) & 0.3353$\pm$0.0043 & 0.0946$\pm$0.0031 & 0.8042$\pm$0.0055 & \textbf{0.0040$\pm$0.0027} \\
+      SeFT & 0.2838$\pm$0.0441 & 0.0733$\pm$0.0025 & 0.7543$\pm$0.0090 & 0.0062$\pm$0.0047 \\
       \midrule
-      \multicolumn{5}{l}{\textit{Clinical scores (same val patients, best integer cut-off$^\dagger$)}} \\
-      NEWS2 ($\geq$6) & 0.1387 & 0.0400 & 0.6954 & -- \\
-      SIRS ($\geq$3) & 0.1411 & 0.0353 & 0.6898 & -- \\
-      qSOFA ($\geq$2) & 0.0159 & 0.0228 & 0.5908 & -- \\
+      \multicolumn{5}{l}{\textit{Clinical scores (same test patients, cut-off chosen on val$^\dagger$)}} \\
+      NEWS2 ($\geq$6) & 0.1041 & 0.0342 & 0.6736 & -- \\
+      SIRS ($\geq$3) & 0.0827 & 0.0294 & 0.6424 & -- \\
+      qSOFA ($\geq$2) & 0.0184 & 0.0225 & 0.5757 & -- \\
       \bottomrule
     \end{tabular}
+
+    \vspace{0.3em}
+    {\small Models trained on \texttt{dev\_subset} train; threshold, Platt map and score cut-offs chosen on \texttt{dev\_subset} val; \texttt{test} evaluated once. Mean$\pm$std over 3 seeds; CIs: patient-level bootstrap.}
     \vspace{0.6em}
     \begin{itemize}
-      \item \textbf{ML vs.\ bedside scores:} LightGBM beats the best score (NEWS2) by $+0.12$ AUROC (95\% CI 0.08--0.17, patient-level bootstrap) and $\approx$2.7$\times$ utility. At their standard cut-offs, SIRS $\geq$2 and NEWS2 $\geq$5 alarm 86--87\% of septic patients but also 70--74\% of non-septic ones ($\approx$11--12 patients alarmed per detected case vs.\ 6.75 for LightGBM). $^\dagger$Scores approximated from available data (no GCS/AVPU, PaO$_2$ or vasopressors); cut-off tuned on val, like the ML thresholds.
-      \item \textbf{Calibration:} all models are well calibrated below $\approx$0.05 risk but over-confident at high risk (calibration slope LightGBM 0.55, GRU-D 0.69, SeFT 0.81; ideal 1). SeFT is the best calibrated model despite the lowest AUROC. Hospital B is over-predicted by all models (predicted/observed 1.5--2.1 vs.\ 0.85--1.17 in A). Platt scaling with patient-level cross-fitting restores slope $\approx$0.98 at $<$0.01 AUROC cost $\Rightarrow$ site-specific recalibration is needed before deployment.
-      \item \texttt{[TODO: Replace with final locked TEST set table + PR/Calibration figure]}.
-      Output for seft method train on the full dataset:
-| **SeFT** | 0.3440 ± 0.0055 | 0.0814 ± 0.0005 | 0.7976 ± 0.0028 | 0.0170 ± 0.0
+      \item \textbf{RQ1:} LightGBM beats GRU-D in utility ($+0.056$, 95\% CI 0.026--0.084) and AUROC ($+0.021$, 0.010--0.034); AUPRC is tied. No degradation from val to test (LightGBM 0.374 $\rightarrow$ 0.396). At the same sensitivity (82\% of septic patients alarmed in $[-12\,\text{h}, +3\,\text{h}]$), LightGBM alarms 37\% of non-septic patients vs.\ 86\% for GRU-D (6.7 vs.\ 14.5 patients alarmed per detected case).
+      \item \textbf{ML vs.\ bedside scores:} LightGBM beats the best score (NEWS2) by $+0.155$ AUROC (0.135--0.176) and $+0.30$ utility (0.26--0.34). $^\dagger$Scores approximated from available data (no GCS/AVPU, PaO$_2$ or vasopressors).
+      \item \textbf{Calibration:} all models are over-confident at high risk (val calibration slope LightGBM 0.55, GRU-D 0.69, SeFT 0.81; ideal 1). Platt scaling fitted on val fixes it on test (LightGBM ECE 0.0105 $\rightarrow$ 0.0034, Brier 0.0196 $\rightarrow$ 0.0173) without changing alarms or AUROC. A Hospital B over-prediction seen on val was not confirmed on test.
     \end{itemize}
   \end{block}
 

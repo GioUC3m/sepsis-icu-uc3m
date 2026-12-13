@@ -63,6 +63,40 @@ Tested with Python 3.15.2, numpy 2.5.4, pandas 3.1.2, scikit-learn 1.10.0, scipy
 | **GRU-D (Trainable Decay)** | 0.3445 ± 0.0109 | **0.0846 ± 0.0053** | 0.7856 ± 0.0073 | 0.0186 ± 0.0010 | 0.0096 ± 0.0034 |
 | **SeFT** | 0.2650 ± 0.0117 | 0.0818 ± 0.0053 | 0.7416 ± 0.0023 | **0.0171 ± 0.0001** | **0.0083 ± 0.0021** |
 
+## Final Test Results (locked `test` split, run once)
+
+Protocol fixed before unlocking `test` (`src/12_final_test_evaluation.py`): models trained on `dev_subset` train (7,059 patients); alarm threshold (grid [0.02, 0.50]), Platt recalibration and clinical-score cut-offs chosen on `dev_subset` val (1,513 patients); evaluated once on **all 6,051 test patients (440 septic)**. The validation numbers were reproduced exactly in the same run, so these are the same models as in the tables above.
+
+**Seed-averaged predictions, patient-level bootstrap 95% CI (1,000 resamples):**
+
+| Method | Utility Score | AUROC | AUPRC |
+| :--- | :---: | :---: | :---: |
+| **LightGBM** | **0.405** [0.367, 0.444] | **0.828** [0.812, 0.846] | **0.098** [0.086, 0.116] |
+| GRU-D | 0.350 [0.310, 0.391] | 0.807 [0.789, 0.825] | 0.096 [0.083, 0.113] |
+| SeFT | 0.309 [0.261, 0.349] | 0.759 [0.737, 0.782] | 0.074 [0.063, 0.092] |
+| NEWS2 (≥ 6, cut-off from val) | 0.104 [0.067, 0.143] | 0.674 [0.655, 0.693] | 0.034 [0.030, 0.039] |
+| SIRS (≥ 3) | 0.083 [0.053, 0.111] | 0.642 [0.622, 0.662] | 0.029 [0.026, 0.033] |
+| qSOFA (≥ 2) | 0.018 [0.002, 0.036] | 0.576 [0.559, 0.594] | 0.023 [0.020, 0.025] |
+
+**Per seed (mean ± std over 3 seeds):**
+
+| Model | Utility (val → test) | AUROC | AUPRC | Brier (raw → Platt) | ECE (raw → Platt) | Calibration slope (raw → Platt) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| LightGBM | 0.3744 → **0.3962 ± 0.0022** | **0.8244 ± 0.0020** | **0.0947 ± 0.0029** | 0.0196 → 0.0173 | 0.0105 → 0.0034 | 0.60 → 1.08 |
+| GRU-D | 0.3445 → 0.3353 ± 0.0043 | 0.8042 ± 0.0055 | 0.0946 ± 0.0031 | 0.0176 → 0.0171 | 0.0040 → 0.0027 | 0.82 → 1.19 |
+| SeFT | 0.2650 → 0.2838 ± 0.0441 | 0.7543 ± 0.0090 | 0.0733 ± 0.0025 | 0.0174 → 0.0173 | 0.0062 → 0.0025 | 0.94 → 1.16 |
+
+**Paired differences (bootstrap 95% CI):** LightGBM − GRU-D: utility +0.056 [0.026, 0.084], AUROC +0.021 [0.010, 0.034], AUPRC +0.002 [−0.010, 0.015]. GRU-D − SeFT: utility +0.041 [0.012, 0.073], AUROC +0.048 [0.032, 0.064]. LightGBM − NEWS2: utility +0.301 [0.260, 0.343], AUROC +0.155 [0.135, 0.176].
+
+**Alarm burden at the val threshold (mean over seeds):** LightGBM detects 82% of septic patients in the [−12 h, +3 h] window (median lead time 12 h) while alarming 37% of non-septic patients (6.7 patients alarmed per detected case); GRU-D detects 82% but alarms 86% of non-septic patients (14.5 per detected case); SeFT detects 49 ± 13%.
+
+Key findings:
+- **No degradation from val to test:** the thresholds chosen on val transfer to new patients (LightGBM 0.374 → 0.396, GRU-D 0.345 → 0.335, SeFT 0.265 → 0.284).
+- **RQ1:** explicit decay and masks (GRU-D) do **not** beat LightGBM with mask and `delta_t` features: LightGBM is significantly better in utility and AUROC, AUPRC is tied, and GRU-D raises far more alarms in non-septic patients. GRU-D is better calibrated before recalibration (ECE 0.0040 vs. 0.0105), but after Platt scaling fitted on val all models reach ECE ≤ 0.0034 and Brier ≈ 0.017.
+- **All ML models clearly beat the bedside scores** (best: NEWS2, AUROC 0.674).
+- **SeFT is unstable across seeds** (utility ± 0.044, patient-level sensitivity 0.49 ± 0.13).
+- **Calibration by hospital does not reproduce the val finding:** on test, LightGBM's mean predicted / observed ratio is 1.13 in A and 1.14 in B (val: 1.08 vs. 1.98); only GRU-D keeps a mild gap (1.10 vs. 1.39). The Hospital B over-prediction seen on val (110 septic patients) was mostly noise.
+
 ## Interpretability Results (`dev_subset` val, 3 seeds)
 
 Question: is the model detecting physiology or clinician behaviour (*"a lactate was ordered"*)?
@@ -130,8 +164,8 @@ Calibration slope = coefficient of a logistic regression of the label on logit(p
 Key findings:
 - **Well calibrated at low risk, over-confident at high risk:** for predicted risks below ≈ 0.05 all three models follow the diagonal, but in the top bin LightGBM and GRU-D predict ≈ 0.22–0.26 when the observed rate is ≈ 0.10 (SeFT's top bin, ≈ 0.12, stays close to the diagonal). This is what the slopes < 1 capture, and it inflates the mean predicted risk (×1.4–1.5 for LightGBM and GRU-D).
 - **SeFT is the best calibrated model** (lowest Brier and ECE, slope closest to 1), although it has the lowest discrimination (AUROC 0.74).
-- **Hospital B is systematically over-predicted** (mean predicted / observed: LightGBM 1.98, GRU-D 2.13, SeFT 1.51 in B vs. 1.08, 1.17, 0.85 in A): a single model does not adapt to B's lower base rate. Recalibration should be site-specific before deployment.
-- **Recalibration fixes it cheaply:** Platt scaling with 5-fold patient-level cross-fitting brings the slope to ≈ 0.98 and the mean predicted / observed ratio to ≈ 1.01 for all models, lowers Brier (LightGBM 0.0201 → 0.0168) and quantile-ECE (0.0132 → 0.0039), and changes AUROC by < 0.01 (the small change comes from fitting a different map per fold). For the final `test` evaluation the recalibrator can be fitted on the whole val split.
+- **Hospital B looked over-predicted on val** (mean predicted / observed: LightGBM 1.98, GRU-D 2.13, SeFT 1.51 in B vs. 1.08, 1.17, 0.85 in A), **but this was not confirmed on test** (LightGBM 1.13 in A vs. 1.14 in B; see "Final Test Results"): with 110 septic val patients, per-hospital calibration on val is noisy.
+- **Recalibration fixes it cheaply:** Platt scaling with 5-fold patient-level cross-fitting brings the slope to ≈ 0.98 and the mean predicted / observed ratio to ≈ 1.01 for all models, lowers Brier (LightGBM 0.0201 → 0.0168) and quantile-ECE (0.0132 → 0.0039), and changes AUROC by < 0.01 (the small change comes from fitting a different map per fold). On test, Platt scaling fitted on the whole val split lowers LightGBM's Brier from 0.0196 to 0.0173 and ECE from 0.0105 to 0.0034.
 
 ## Alarm Threshold (`dev_subset` val, 3 seeds)
 
@@ -161,12 +195,12 @@ Recommendation: keep the repo grid [0.02, 0.50] unchanged for the final `test` e
 - [X] **Second Paper Model:** Implement **SeFT** or **mTAN** reusing `src/03_train_grud.py` and `src/metrics.py`.
 - [X] **RQ2 (Cross-Hospital):** Train on Hospital A and evaluate on Hospital B (and vice versa).
 - [X] **Interpretability (2 analyses):** Mask permutation/ablation (Agniel et al.) and hourly trajectory case studies + sensitivity check excluding septic-at-admission patients (hour 0).
-- [ ] **Agree on the final setup before touching `test`:** which models (LightGBM, GRU-D, SeFT), threshold chosen on val with the current grid [0.02, 0.50] (see "Alarm Threshold": a wider grid does not help), and whether to apply Platt recalibration fitted on val (see "Calibration": it fixes the over-prediction in Hospital B at < 0.01 AUROC cost).
-- [ ] **Final `test` evaluation (run once):** train on train, select threshold (and recalibrator) on val, evaluate on the locked `test` split with patient-level bootstrap 95% CIs; then replace the val numbers in the poster and README tables.
+- [X] **Agree on the final setup before touching `test`:** LightGBM, GRU-D and SeFT trained on `dev_subset` train; threshold chosen on val with the current grid [0.02, 0.50]; Platt recalibration fitted on val reported alongside raw probabilities.
+- [X] **Final `test` evaluation (run once):** `src/12_final_test_evaluation.py`; see "Final Test Results". Poster section 3 now shows the test table.
 - [ ] **Poster fixes:**
   - [ ] Section 1: review the new "Clinical decision" bullet (the one-sentence decision the assignment asks for) and shorten it if space is tight.
-  - [ ] Section 3 (lines ~55–56): remove the leftover TODO and the Markdown table row inside the LaTeX.
-  - [ ] Section 3: add the PR/calibration figure if space allows (`poster/figures/fig_reliability.png` is ready).
+  - [X] Section 3: removed the leftover TODO and the Markdown table row inside the LaTeX (the SeFT full-dataset row is still in the git history: 0.3440 ± 0.0055 utility, 0.7976 ± 0.0028 AUROC, on val).
+  - [ ] Section 3: add a figure if space allows (`poster/figures/fig_final_test.png`: test utility/AUROC with CIs and calibration; `fig_reliability.png`: val calibration).
   - [ ] Section 4: add a caveat that Hospitals A and B have different sepsis prevalence (8.8% vs. 5.7%), so part of the cross-hospital utility gap reflects the population, not only the distribution shift.
   - [ ] Section 5, "Why time-aware models win": the claim that LightGBM suffers more from sampling-rate shifts contradicts the retraining ablation (GRU-D relies *more* on the measurement process: utility −0.115 vs. −0.034 for LightGBM when it is removed). Rephrase.
   - [ ] Section 7: final takeaways once the `test` numbers are in.
