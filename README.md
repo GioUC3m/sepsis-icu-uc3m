@@ -20,6 +20,7 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 - `src/04_train_seft.py`: Causal SeFT with the original split by default; pass `--cross-hospital` to run both hospital-transfer directions.
 - `src/07_interp_physiology_vs_process.py`: Interpretability I — retraining ablations without measurement-process information (LightGBM and GRU-D variants), TreeSHAP (global, per feature family, temporal around onset, seed stability) and test-time permutation of values vs. masks/`delta_t`, with SHAP–permutation agreement. Saves validation predictions for script 08.
 - `src/08_case_studies_hour0.py`: Interpretability II — sensitivity check excluding patients septic at admission (hour 0), alarm-level summary, and case studies (true positive, missed case, false positive) selected by a pre-declared median rule.
+- `src/09_clinical_baselines.py`: Clinical baselines — qSOFA, SIRS, NEWS2 and a partial SOFA (plus its increase) computed hour by hour from the same data, compared with LightGBM and GRU-D on the same val patients (patient-level bootstrap CIs, utility at standard and val-tuned cut-offs, patient-level alarm summary).
 - `requirements.txt`: Python dependencies.
 
 ## How to Reproduce
@@ -35,6 +36,7 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 10. `python src/06_analyze_cross_hospital.py` to report feature shifts and compare all three cross-hospital methods.
 11. `python src/07_interp_physiology_vs_process.py` for the ablation, SHAP and permutation analyses (~40 min on CPU; add `--skip-grud` for a ~5 min LightGBM-only run). Outputs in `results/interpretability/`.
 12. `python src/08_case_studies_hour0.py` for the hour-0 sensitivity check, alarm summary and case-study figure (requires step 11).
+13. `python src/09_clinical_baselines.py` for the clinical-score baselines (~1 min). The comparison with LightGBM/GRU-D uses the validation predictions saved in step 11. Outputs in `results/clinical_baselines/`.
 
 ## Anti-Leakage Rules
 - Always use a patient-level split manifest (never split by rows); use `patient_splits.csv` for the original experiment and `cross_hospital_splits.csv` for the flagged cross-hospital run.
@@ -76,7 +78,33 @@ Key findings:
 
 Caveats: thresholds are tuned on `val` (optimistic, as in the table above); 110 septic patients in val, so differences of ~0.02 utility are within noise.
 
+## Clinical Baselines (`dev_subset` val, 1,513 patients, 110 septic)
+
+Bedside scores computed causally (last observation carried forward; a component never measured scores 0). PhysioNet 2019 lacks some inputs, so all scores are approximations: qSOFA without mentation (0–2), SIRS without band count, NEWS2 without consciousness (supplemental O2 proxied by FiO2 > 0.21), partial SOFA from platelets, bilirubin, creatinine and MAP < 70 (no PaO2, no vasopressors).
+
+| Method | AUROC [95% CI] | AUPRC [95% CI] | Utility (standard cut-off) | Utility (best cut-off on val) |
+| :--- | :---: | :---: | :---: | :---: |
+| qSOFA | 0.591 [0.558, 0.627] | 0.023 [0.018, 0.027] | 0.016 (≥ 2) | 0.016 (≥ 2) |
+| SIRS | 0.690 [0.654, 0.727] | 0.035 [0.027, 0.045] | 0.124 (≥ 2) | 0.141 (≥ 3) |
+| NEWS2 | 0.695 [0.656, 0.732] | 0.040 [0.029, 0.056] | 0.112 (≥ 5) | 0.139 (≥ 6) |
+| SOFA (partial) | 0.594 [0.550, 0.639] | 0.025 [0.019, 0.033] | −0.023 (≥ 2) | 0.031 (≥ 3) |
+| ΔSOFA (partial, vs. minimum so far) | 0.601 [0.557, 0.648] | 0.026 [0.020, 0.034] | 0.010 (≥ 2) | 0.047 (≥ 3) |
+| LightGBM (seed-averaged) | 0.816 [0.777, 0.849] | 0.096 [0.072, 0.129] | – | 0.374 (table above) |
+| GRU-D (seed-averaged) | 0.788 [0.751, 0.822] | 0.086 [0.070, 0.116] | – | 0.345 (table above) |
+
+CIs: patient-level bootstrap (500 resamples) on the same val patients. ML AUROC/AUPRC are computed on seed-averaged predictions, hence slightly different from the per-seed means above.
+
+Key findings:
+- **ML models clearly beat every bedside score:** LightGBM vs. NEWS2 (best score) +0.121 AUROC [0.077, 0.166] and +0.057 AUPRC [0.030, 0.085]; utility roughly ×2.7.
+- **qSOFA and partial SOFA are close to chance**, largely because their key components (mentation, PaO2, vasopressors) are missing from the dataset.
+- **Alarm burden at standard cut-offs:** SIRS ≥ 2 and NEWS2 ≥ 5 alarm 86–87% of septic patients but also 70–74% of non-septic patients (≈ 11–12 patients alarmed per detected case, vs. 6.75 for LightGBM).
+- **Different temporal behaviour:** SIRS and NEWS2 rise towards onset (acute trajectory), whereas LightGBM and GRU-D stay flat at a high level (they separate sicker patients). The two signals look complementary.
+- **LightGBM vs. GRU-D on the same patients:** AUROC difference 0.029 [0.006, 0.051]; AUPRC difference 0.007 [−0.015, 0.031] (not significant).
+
+Caveat: the "best cut-off" is tuned on val, like the ML thresholds, so it is optimistic.
+
 ## Remaining Tasks for the Team
+- [X] **Clinical baselines:** qSOFA, SIRS, NEWS2 and partial SOFA on the same data (`src/09_clinical_baselines.py`).
 - [X] **Second Paper Model:** Implement **SeFT** or **mTAN** reusing `src/03_train_grud.py` and `src/metrics.py`.
 - [X] **RQ2 (Cross-Hospital):** Train on Hospital A and evaluate on Hospital B (and vice versa).
 - [X] **Interpretability (2 analyses):** Mask permutation/ablation (Agniel et al.) and hourly trajectory case studies + sensitivity check excluding septic-at-admission patients (hour 0).

@@ -47,10 +47,16 @@ Experiment B$\rightarrow$A: 80\% of B train / 20\% of B val / 100\% of A test.
       LightGBM (+Masks) & \textbf{0.3744$\pm$0.0097} & 0.0821$\pm$0.0056 & \textbf{0.8122$\pm$0.0027} & 0.0137$\pm$0.0014 \\
       GRU-D (Decay) & 0.3453$\pm$0.0099 & \textbf{0.0863$\pm$0.0071} & 0.7874$\pm$0.0065 & 0.0099$\pm$0.0041 \\
       SeFT & 0.2639$\pm$0.0108 & 0.0819$\pm$0.0054 & 0.7410$\pm$0.0023 & \textbf{0.0081$\pm$0.0024} \\
+      \midrule
+      \multicolumn{5}{l}{\textit{Clinical scores (same val patients, best integer cut-off$^\dagger$)}} \\
+      NEWS2 ($\geq$6) & 0.1387 & 0.0400 & 0.6954 & -- \\
+      SIRS ($\geq$3) & 0.1411 & 0.0353 & 0.6898 & -- \\
+      qSOFA ($\geq$2) & 0.0159 & 0.0228 & 0.5908 & -- \\
       \bottomrule
     \end{tabular}
     \vspace{0.6em}
     \begin{itemize}
+      \item \textbf{ML vs.\ bedside scores:} LightGBM beats the best score (NEWS2) by $+0.12$ AUROC (95\% CI 0.08--0.17, patient-level bootstrap) and $\approx$2.7$\times$ utility. At their standard cut-offs, SIRS $\geq$2 and NEWS2 $\geq$5 alarm 86--87\% of septic patients but also 70--74\% of non-septic ones ($\approx$11--12 patients alarmed per detected case vs.\ 6.75 for LightGBM). $^\dagger$Scores approximated from available data (no GCS/AVPU, PaO$_2$ or vasopressors); cut-off tuned on val, like the ML thresholds.
       \item \texttt{[TODO: Replace with final locked TEST set table + PR/Calibration figure]}.
       Output for seft method train on the full dataset:
 | **SeFT** | 0.3440 ± 0.0055 | 0.0814 ± 0.0005 | 0.7976 ± 0.0028 | 0.0170 ± 0.0
