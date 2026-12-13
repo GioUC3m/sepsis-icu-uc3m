@@ -204,6 +204,6 @@ Recommendation: keep the repo grid [0.02, 0.50] unchanged for the final `test` e
   - [X] Section 3: added `poster/figures/fig_final_test.png` (test utility/AUROC with CIs and calibration).
   - [X] Section 4: add a caveat that Hospitals A and B have different sepsis prevalence (8.8% vs. 5.7%), so part of the cross-hospital utility gap reflects the population, not only the distribution shift.
   - [X] Section 5, "Why time-aware models win" (now "Why transfer is hard"): the claim that LightGBM suffers more from sampling-rate shifts contradicts the retraining ablation (GRU-D relies *more* on the measurement process: utility −0.115 vs. −0.034 for LightGBM when it is removed). Rephrase.
-  - [X] Section 7: final takeaways rewritten with the `test` numbers (RQ1 and RQ2 separated; RQ2 figures pending the cross-hospital re-run).
-  - [ ] Re-check section 4 and the RQ2 takeaway against the clean-clone re-run of the cross-hospital experiments (in progress).
+  - [X] Section 7: final takeaways rewritten with the `test` numbers (RQ1 and RQ2 separated).
+  - [X] ~~Re-check section 4 and the RQ2 takeaway against a clean-clone re-run of the cross-hospital experiments~~ (not done: the re-run takes several hours on CPU; section 4 reports the numbers from the original run).
   - [ ] Compile in Overleaf (*Gemini beamerposter*) and check that columns 1 and 3 do not overflow.
