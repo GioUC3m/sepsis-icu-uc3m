@@ -21,6 +21,7 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 - `src/07_interp_physiology_vs_process.py`: Interpretability I — retraining ablations without measurement-process information (LightGBM and GRU-D variants), TreeSHAP (global, per feature family, temporal around onset, seed stability) and test-time permutation of values vs. masks/`delta_t`, with SHAP–permutation agreement. Saves validation predictions for script 08.
 - `src/08_case_studies_hour0.py`: Interpretability II — sensitivity check excluding patients septic at admission (hour 0), alarm-level summary, and case studies (true positive, missed case, false positive) selected by a pre-declared median rule.
 - `src/09_clinical_baselines.py`: Clinical baselines — qSOFA, SIRS, NEWS2 and a partial SOFA (plus its increase) computed hour by hour from the same data, compared with LightGBM and GRU-D on the same val patients (patient-level bootstrap CIs, utility at standard and val-tuned cut-offs, patient-level alarm summary).
+- `src/10_calibration.py`: Calibration of LightGBM, GRU-D and SeFT on val — quantile-bin reliability diagrams with patient-level bootstrap CIs, Brier, ECE (uniform and quantile bins), calibration-in-the-large, calibration slope/intercept, per-hospital calibration, and Platt/isotonic recalibration with patient-level cross-fitting. Retrains SeFT with the unchanged functions of `04_train_seft.py`.
 - `requirements.txt`: Python dependencies.
 
 ## How to Reproduce
@@ -37,6 +38,7 @@ Project 3 — Early prediction of sepsis in ICU patients from irregular, sparsel
 11. `python src/07_interp_physiology_vs_process.py` for the ablation, SHAP and permutation analyses (~40 min on CPU; add `--skip-grud` for a ~5 min LightGBM-only run). Outputs in `results/interpretability/`.
 12. `python src/08_case_studies_hour0.py` for the hour-0 sensitivity check, alarm summary and case-study figure (requires step 11).
 13. `python src/09_clinical_baselines.py` for the clinical-score baselines (~1 min). The comparison with LightGBM/GRU-D uses the validation predictions saved in step 11. Outputs in `results/clinical_baselines/`.
+14. `python src/10_calibration.py` for the calibration analysis (~15 min the first time, mostly SeFT training; cached afterwards). Requires step 11. Outputs in `results/calibration/`.
 
 ## Anti-Leakage Rules
 - Always use a patient-level split manifest (never split by rows); use `patient_splits.csv` for the original experiment and `cross_hospital_splits.csv` for the flagged cross-hospital run.
@@ -103,7 +105,26 @@ Key findings:
 
 Caveat: the "best cut-off" is tuned on val, like the ML thresholds, so it is optimistic.
 
+## Calibration (`dev_subset` val, 3 seeds)
+
+Observed hourly rate of `SepsisLabel = 1` in val: 0.0176 (train: 0.0182, so there is no prevalence shift between the two splits).
+
+| Model | Brier | ECE (10 uniform bins) | ECE (15 quantile bins) | Mean predicted / observed | Calibration slope | Calibration intercept |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| LightGBM | 0.0210 ± 0.0008 | 0.0137 ± 0.0014 | 0.0138 ± 0.0016 | 1.43 ± 0.09 | 0.55 ± 0.02 | −1.66 ± 0.09 |
+| GRU-D | 0.0186 ± 0.0010 | 0.0096 ± 0.0034 | 0.0106 ± 0.0033 | 1.54 ± 0.19 | 0.69 ± 0.03 | −1.36 ± 0.19 |
+| SeFT | **0.0171 ± 0.0001** | **0.0083 ± 0.0021** | **0.0078 ± 0.0014** | 1.11 ± 0.53 | **0.81 ± 0.15** | −0.71 ± 0.05 |
+
+Calibration slope = coefficient of a logistic regression of the label on logit(p) (1 = ideal, < 1 = over-confident).
+
+Key findings:
+- **Well calibrated at low risk, over-confident at high risk:** for predicted risks below ≈ 0.05 all three models follow the diagonal, but in the top bin LightGBM and GRU-D predict ≈ 0.22–0.26 when the observed rate is ≈ 0.10 (SeFT's top bin, ≈ 0.12, stays close to the diagonal). This is what the slopes < 1 capture, and it inflates the mean predicted risk (×1.4–1.5 for LightGBM and GRU-D).
+- **SeFT is the best calibrated model** (lowest Brier and ECE, slope closest to 1), although it has the lowest discrimination (AUROC 0.74).
+- **Hospital B is systematically over-predicted** (mean predicted / observed: LightGBM 1.98, GRU-D 2.13, SeFT 1.51 in B vs. 1.08, 1.17, 0.85 in A): a single model does not adapt to B's lower base rate. Recalibration should be site-specific before deployment.
+- **Recalibration fixes it cheaply:** Platt scaling with 5-fold patient-level cross-fitting brings the slope to ≈ 0.98 and the mean predicted / observed ratio to ≈ 1.01 for all models, lowers Brier (LightGBM 0.0201 → 0.0168) and quantile-ECE (0.0132 → 0.0039), and changes AUROC by < 0.01 (the small change comes from fitting a different map per fold). For the final `test` evaluation the recalibrator can be fitted on the whole val split.
+
 ## Remaining Tasks for the Team
+- [X] **Calibration:** reliability diagrams, calibration slope and per-hospital analysis (`src/10_calibration.py`).
 - [X] **Clinical baselines:** qSOFA, SIRS, NEWS2 and partial SOFA on the same data (`src/09_clinical_baselines.py`).
 - [X] **Second Paper Model:** Implement **SeFT** or **mTAN** reusing `src/03_train_grud.py` and `src/metrics.py`.
 - [X] **RQ2 (Cross-Hospital):** Train on Hospital A and evaluate on Hospital B (and vice versa).
